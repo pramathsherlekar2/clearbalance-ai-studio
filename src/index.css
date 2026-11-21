@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sage: #87A96B;
+  --color-sage-dark: #6E8F53;
+  --color-sage-soft: #E8EFE1;
+  --color-walnut: #5A3E2B;
+  --color-walnut-dark: #432D1E;
+  --color-walnut-ink: #3B281B;
+  --color-amber-glow: #D5851F;
+  --color-amber-soft: #F7EAD7;
+  --color-ivory: #F7F3EA;
+  --color-cream: #EDE5D6;
+  --color-cream-card: #F3EDE0;
+  --color-cream-border: #DDD3C0;
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Lora", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html, body {
+    background-color: #F7F3EA;
+    color: #3B281B;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle warm scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F7F3EA;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CFC3AF;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A99980;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

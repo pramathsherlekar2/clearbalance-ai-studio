@@ -1,0 +1,827 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's persistent financial profile and preferences",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP"],
+          "maxLength": 10
+        },
+        "monthlyIncome": { "type": "number" },
+        "fixedExpenses": { "type": "number" },
+        "emergencyFund": { "type": "number" },
+        "liabilities": { "type": "number" },
+        "liabilityCount": { "type": "number" },
+        "savingsTargetRate": { "type": "number" },
+        "notificationsEnabled": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "currency",
+        "monthlyIncome",
+        "fixedExpenses",
+        "emergencyFund",
+        "liabilities",
+        "savingsTargetRate",
+        "notificationsEnabled",
+        "onboardingCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "User financial transaction with automatic categorization and confidence metadata",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchant": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["income", "expense"], "maxLength": 20 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Food & Dining",
+            "Rent & Bills",
+            "Shopping",
+            "Travel",
+            "Subscriptions",
+            "Salary",
+            "Investments",
+            "Other"
+          ],
+          "maxLength": 40
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "confidence": { "type": "number" },
+        "source": { "type": "string", "enum": ["manual", "csv", "pdf", "sms"], "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "isRecurring": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "merchant",
+        "amount",
+        "type",
+        "category",
+        "date",
+        "confidence",
+        "source",
+        "notes",
+        "isRecurring",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CategoryRule": {
+      "title": "CategoryRule",
+      "description": "Learned merchant-to-category mapping rule from user corrections",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchantPattern": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Food & Dining",
+            "Rent & Bills",
+            "Shopping",
+            "Travel",
+            "Subscriptions",
+            "Salary",
+            "Investments",
+            "Other"
+          ],
+          "maxLength": 40
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "merchantPattern", "category", "createdAt", "updatedAt"]
+    },
+    "RecurringPayment": {
+      "title": "RecurringPayment",
+      "description": "Detected recurring payment or subscription monitored for price changes and usage",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kind": {
+          "type": "string",
+          "enum": ["income", "rent", "bill", "emi", "subscription"],
+          "maxLength": 20
+        },
+        "amount": { "type": "number" },
+        "previousAmount": { "type": "number" },
+        "frequency": {
+          "type": "string",
+          "enum": ["Monthly", "Quarterly", "Yearly"],
+          "maxLength": 20
+        },
+        "nextDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Fixed", "Paused", "Cancelled", "Incorrect"],
+          "maxLength": 20
+        },
+        "lastUsedDate": { "type": "string", "maxLength": 20 },
+        "priceIncreased": { "type": "boolean" },
+        "potentiallyUnused": { "type": "boolean" },
+        "usageConfirmed": {
+          "type": "string",
+          "enum": ["unconfirmed", "used", "unused"],
+          "maxLength": 20
+        },
+        "detectedFromTransactions": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "kind",
+        "amount",
+        "previousAmount",
+        "frequency",
+        "nextDate",
+        "status",
+        "lastUsedDate",
+        "priceIncreased",
+        "potentiallyUnused",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinancialGoal": {
+      "title": "FinancialGoal",
+      "description": "User savings or financial milestone goal with target date",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "targetAmount": { "type": "number" },
+        "savedAmount": { "type": "number" },
+        "targetDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthlyContribution": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["on_track", "behind", "completed"],
+          "maxLength": 20
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "targetAmount",
+        "savedAmount",
+        "targetDate",
+        "monthlyContribution",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedScenario": {
+      "title": "SavedScenario",
+      "description": "Saved What-If or Life-Event simulation scenario",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": { "type": "string", "enum": ["what_if", "life_event", "purchase_check"], "maxLength": 20 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "monthlyDelta": { "type": "number" },
+        "savingsImpact": { "type": "number" },
+        "runwayMonths": { "type": "number" },
+        "goalDelayMonths": { "type": "number" },
+        "scenarioJson": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "kind",
+        "title",
+        "summary",
+        "monthlyDelta",
+        "savingsImpact",
+        "runwayMonths",
+        "goalDelayMonths",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpendingNudge": {
+      "title": "SpendingNudge",
+      "description": "Spending drift alert or guardrail nudge",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "severity": { "type": "string", "enum": ["warning", "positive", "info"], "maxLength": 20 },
+        "deviationPercent": { "type": "number" },
+        "dismissed": { "type": "boolean" },
+        "read": { "type": "boolean" },
+        "relatedRoute": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "message",
+        "severity",
+        "deviationPercent",
+        "dismissed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileSnapshot": {
+      "title": "ProfileSnapshot",
+      "description": "Historical snapshot of the Living Financial Twin state",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "monthlyIncome": { "type": "number" },
+        "monthlyExpenses": { "type": "number" },
+        "savingsRate": { "type": "number" },
+        "healthScore": { "type": "number" },
+        "netBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "label",
+        "monthlyIncome",
+        "monthlyExpenses",
+        "savingsRate",
+        "healthScore",
+        "netBalance",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EducationProgress": {
+      "title": "EducationProgress",
+      "description": "Completion progress for Financial Education & Guardrails lessons",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "lessonId", "completed", "createdAt", "updatedAt"]
+    },
+    "FinancialAnomaly": {
+      "title": "FinancialAnomaly",
+      "description": "Detected unusual spending pattern, duplicate charge, or category spike",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "merchant": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "anomalyType": {
+          "type": "string",
+          "enum": ["large_amount", "duplicate_charge", "unusual_merchant", "category_spike", "pattern_shift"],
+          "maxLength": 32
+        },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"], "maxLength": 16 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "aiExplanation": { "type": "string", "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "valid", "incorrect", "reviewed"],
+          "maxLength": 20
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "transactionId",
+        "title",
+        "category",
+        "merchant",
+        "amount",
+        "date",
+        "anomalyType",
+        "severity",
+        "reason",
+        "aiExplanation",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DebtAccount": {
+      "title": "DebtAccount",
+      "description": "Tracked loan or credit liability synced with Debt Freedom Planner and Profile",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "lender": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "principal": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "interestRateApr": { "type": "number" },
+        "emiAmount": { "type": "number" },
+        "minimumPayment": { "type": "number" },
+        "dueDay": { "type": "number" },
+        "paymentsMade": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paid_off"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "lender",
+        "principal",
+        "outstandingBalance",
+        "interestRateApr",
+        "emiAmount",
+        "minimumPayment",
+        "dueDay",
+        "paymentsMade",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Smart Financial Calendar bill, salary, EMI, insurance, or savings milestone",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "salary",
+            "rent",
+            "emi",
+            "credit_card",
+            "subscription",
+            "insurance",
+            "utility",
+            "savings",
+            "goal"
+          ],
+          "maxLength": 30
+        },
+        "amount": { "type": "number" },
+        "dueDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "recurrence": {
+          "type": "string",
+          "enum": ["once", "Monthly", "Quarterly", "Yearly"],
+          "maxLength": 20
+        },
+        "status": { "type": "string", "enum": ["expected", "completed"], "maxLength": 20 },
+        "completedDate": { "type": "string", "maxLength": 20 },
+        "linkedRecurringId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "amount",
+        "dueDate",
+        "recurrence",
+        "status",
+        "completedDate",
+        "linkedRecurringId",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ImportLog": {
+      "title": "ImportLog",
+      "description": "Statement and SMS ingestion audit log for Data Confidence Centre",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "source": { "type": "string", "enum": ["csv", "pdf", "sms"], "maxLength": 16 },
+        "totalExtracted": { "type": "number" },
+        "importedCount": { "type": "number" },
+        "duplicateCount": { "type": "number" },
+        "skippedCount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["success", "partial", "rejected_non_financial", "error"],
+          "maxLength": 32
+        },
+        "summaryNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fileName",
+        "source",
+        "totalExtracted",
+        "importedCount",
+        "duplicateCount",
+        "skippedCount",
+        "status",
+        "summaryNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Consent-based shared household workspace strictly isolated from individual bank accounts",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"], "maxLength": 10 },
+        "monthlyBudget": { "type": "number" },
+        "memberIds": { "type": "array" },
+        "adminIds": { "type": "array" },
+        "memberCount": { "type": "number" },
+        "lastInviteCode": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "ownerId",
+        "currency",
+        "monthlyBudget",
+        "memberIds",
+        "adminIds",
+        "memberCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Single-use invite token allowing a verified member to join a shared household",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": { "type": "string", "enum": ["active", "accepted", "revoked"], "maxLength": 16 },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "householdId", "householdName", "createdBy", "status", "createdAt", "updatedAt"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Member role and display identity scoped to a shared household",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "member"], "maxLength": 16 },
+        "memberIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "userId", "displayName", "role", "memberIds", "createdAt", "updatedAt"]
+    },
+    "HouseholdExpense": {
+      "title": "HouseholdExpense",
+      "description": "Shared household expense with split allocations and bill settlement status",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "amount": { "type": "number" },
+        "paidByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paidByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "splitMode": { "type": "string", "enum": ["equal", "custom"], "maxLength": 16 },
+        "shares": { "type": "object" },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "notes": { "type": "string", "maxLength": 240 },
+        "isSharedBill": { "type": "boolean" },
+        "billStatus": { "type": "string", "enum": ["pending", "settled"], "maxLength": 16 },
+        "memberIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "householdId",
+        "title",
+        "category",
+        "amount",
+        "paidByUid",
+        "paidByName",
+        "splitMode",
+        "shares",
+        "date",
+        "notes",
+        "isSharedBill",
+        "billStatus",
+        "memberIds",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HouseholdGoal": {
+      "title": "HouseholdGoal",
+      "description": "Shared household savings goal tracked jointly across consented members",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetAmount": { "type": "number" },
+        "savedAmount": { "type": "number" },
+        "targetDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "lastContributorName": { "type": "string", "maxLength": 100 },
+        "memberIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "completed"], "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "householdId",
+        "title",
+        "targetAmount",
+        "savedAmount",
+        "targetDate",
+        "lastContributorName",
+        "memberIds",
+        "createdBy",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User financial profile and settings owned exclusively by userId"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User transactions subcollection"
+    },
+    "/users/{userId}/categoryRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CategoryRule" },
+      "description": "Learned merchant categorization rules subcollection"
+    },
+    "/users/{userId}/recurringPayments/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringPayment" },
+      "description": "Recurring bills, EMIs, rent, and subscriptions subcollection"
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/FinancialGoal" },
+      "description": "User financial goals with target dates subcollection"
+    },
+    "/users/{userId}/savedScenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/SavedScenario" },
+      "description": "Saved What-If and Life-Event simulation scenarios subcollection"
+    },
+    "/users/{userId}/nudges/{nudgeId}": {
+      "schema": { "$ref": "#/entities/SpendingNudge" },
+      "description": "Spending drift nudges and alerts subcollection"
+    },
+    "/users/{userId}/profileHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ProfileSnapshot" },
+      "description": "Living Financial Twin historical snapshots subcollection"
+    },
+    "/users/{userId}/educationProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/EducationProgress" },
+      "description": "Completed financial education lessons subcollection"
+    },
+    "/users/{userId}/anomalies/{anomalyId}": {
+      "schema": { "$ref": "#/entities/FinancialAnomaly" },
+      "description": "Flagged spending anomalies and user review states subcollection"
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtAccount" },
+      "description": "User tracked loan and credit liabilities for Debt Freedom Planner"
+    },
+    "/users/{userId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Smart Financial Calendar due dates, bills, EMIs, salary, and completion tracking"
+    },
+    "/users/{userId}/importLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ImportLog" },
+      "description": "Statement import audit logs powering Data Confidence & Accuracy Centre"
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Consent-based shared household financial workspace"
+    },
+    "/householdInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Single-use invite tokens for joining a shared household"
+    },
+    "/households/{householdId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Household membership & role directory"
+    },
+    "/households/{householdId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/HouseholdExpense" },
+      "description": "Shared household expenses and split ledger"
+    },
+    "/households/{householdId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/HouseholdGoal" },
+      "description": "Shared household savings goals"
+    }
+  }
+}

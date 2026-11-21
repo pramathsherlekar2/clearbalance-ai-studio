@@ -1,0 +1,6 @@
+{
+  "name": "ClearBalance",
+  "description": "Understand Your Money. Grow Your Future. AI-powered personal finance coach with a Living Money Model.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
