@@ -28,16 +28,19 @@ const VALID_APP_ROUTES: AppRoute[] = [
   'dashboard',
   'transactions',
   'category-learning',
-  'statements',
+  'budgets',
+  'reconciliation',
   'recurring',
   'subscriptions',
   'calendar',
   'profile',
   'goals',
   'debt-planner',
+  'irregular-income',
   'what-if',
   'life-event',
   'anomalies',
+  'scam-safety',
   'data-confidence',
   'household',
   'reports',
@@ -231,12 +234,6 @@ export function NudgesPage({ onNavigate }: { onNavigate: (route: AppRoute) => vo
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {isUnread && (
-                          <span
-                            className="w-2 h-2 rounded-full bg-[#D5851F] shrink-0"
-                            title="Unread notification"
-                          />
-                        )}
                         <h3 className="text-base font-bold text-[#3B281B]">{nudge.title}</h3>
                         {nudge.deviationPercent !== 0 && (
                           <span className="text-xs font-bold text-[#B4532A] tabular-nums">

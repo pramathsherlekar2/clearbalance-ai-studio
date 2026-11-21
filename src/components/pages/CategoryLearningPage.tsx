@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { BookMarked, CheckCircle2, Trash2, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { BookMarked, CheckCircle2, RotateCcw, Trash2, Wand2 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import {
   deleteCategoryRule,
@@ -13,6 +13,13 @@ import {
   TRANSACTION_CATEGORIES,
 } from '../../types/finance';
 import { Button, Card, EmptyState } from '../ui/Primitives';
+
+interface UndoRecord {
+  txReverts: Array<{ id: string; prevCategory: TransactionCategory }>;
+  pattern: string;
+  prevRuleId: string | null;
+  prevRuleCategory: TransactionCategory | null;
+}
 
 export function CategoryLearningPage({
   preselectedTransaction,
@@ -28,58 +35,122 @@ export function CategoryLearningPage({
   const selectedTx =
     transactions.find((t) => t.id === selectedTxId) ?? preselectedTransaction ?? transactions[0] ?? null;
 
+  const [merchantPattern, setMerchantPattern] = useState<string>(
+    selectedTx ? selectedTx.merchant.split(/\s+/).slice(0, 2).join(' ').trim() : ''
+  );
   const [newCategory, setNewCategory] = useState<TransactionCategory>(
     selectedTx?.category ?? 'Shopping'
   );
   const [rememberRule, setRememberRule] = useState(true);
   const [applyToExisting, setApplyToExisting] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<UndoRecord | null>(null);
 
   useEffect(() => {
     if (preselectedTransaction) {
       setSelectedTxId(preselectedTransaction.id);
       setNewCategory(preselectedTransaction.category);
+      setMerchantPattern(preselectedTransaction.merchant.split(/\s+/).slice(0, 2).join(' ').trim());
     }
   }, [preselectedTransaction]);
 
   useEffect(() => {
     if (selectedTx) {
       setNewCategory(selectedTx.category);
+      setMerchantPattern(selectedTx.merchant.split(/\s+/).slice(0, 2).join(' ').trim() || selectedTx.merchant);
     }
   }, [selectedTxId]);
+
+  const cleanPattern = merchantPattern.trim();
+
+  const previewMatchingTxs = useMemo(() => {
+    if (!selectedTx || !cleanPattern) return [];
+    const patLower = cleanPattern.toLowerCase();
+    return transactions.filter(
+      (t) =>
+        t.id !== selectedTx.id &&
+        t.merchant.toLowerCase().includes(patLower) &&
+        t.category !== newCategory
+    );
+  }, [selectedTx, cleanPattern, transactions, newCategory]);
 
   const handleSaveCorrection = async () => {
     if (!user || !selectedTx) return;
     setSaving(true);
     setSavedBanner(null);
     try {
+      const pattern = cleanPattern || selectedTx.merchant.split(/\s+/).slice(0, 2).join(' ').trim() || selectedTx.merchant;
+      const txReverts: Array<{ id: string; prevCategory: TransactionCategory }> = [
+        { id: selectedTx.id, prevCategory: selectedTx.category },
+      ];
+
       await updateTransactionCategory(user.uid, selectedTx.id, newCategory);
 
+      const existingRule = categoryRules.find(
+        (r) => r.merchantPattern.toLowerCase() === pattern.toLowerCase()
+      );
+
       if (rememberRule) {
-        const pattern = selectedTx.merchant.split(/\s+/).slice(0, 2).join(' ').trim() || selectedTx.merchant;
         await saveCategoryRule(user.uid, pattern, newCategory);
 
-        if (applyToExisting) {
-          const matching = transactions.filter(
-            (t) =>
-              t.id !== selectedTx.id &&
-              t.merchant.toLowerCase().includes(pattern.toLowerCase()) &&
-              t.category !== newCategory
-          );
+        if (applyToExisting && previewMatchingTxs.length > 0) {
+          for (const m of previewMatchingTxs) {
+            txReverts.push({ id: m.id, prevCategory: m.category });
+          }
           await Promise.all(
-            matching.map((m) => updateTransactionCategory(user.uid, m.id, newCategory))
+            previewMatchingTxs.map((m) => updateTransactionCategory(user.uid, m.id, newCategory))
           );
         }
       }
 
+      setUndoState({
+        txReverts,
+        pattern: rememberRule ? pattern : '',
+        prevRuleId: existingRule?.id ?? null,
+        prevRuleCategory: existingRule?.category ?? null,
+      });
+
+      const batchNote =
+        rememberRule && applyToExisting && previewMatchingTxs.length > 0
+          ? ` (+${previewMatchingTxs.length} matching ledger entries updated)`
+          : '';
       setSavedBanner(
         rememberRule
-          ? `Updated "${selectedTx.merchant}" to ${newCategory} and saved rule for future imports.`
+          ? `Updated "${selectedTx.merchant}" to ${newCategory}${batchNote} and saved rule "${pattern}".`
           : `Updated "${selectedTx.merchant}" to ${newCategory}.`
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUndoLastAction = async () => {
+    if (!user || !undoState) return;
+    setUndoing(true);
+    try {
+      await Promise.all(
+        undoState.txReverts.map((item) =>
+          updateTransactionCategory(user.uid, item.id, item.prevCategory)
+        )
+      );
+      if (undoState.pattern) {
+        if (undoState.prevRuleCategory) {
+          await saveCategoryRule(user.uid, undoState.pattern, undoState.prevRuleCategory);
+        } else {
+          const ruleToDelete = categoryRules.find(
+            (r) => r.merchantPattern.toLowerCase() === undoState.pattern.toLowerCase()
+          );
+          if (ruleToDelete) {
+            await deleteCategoryRule(user.uid, ruleToDelete.id);
+          }
+        }
+      }
+      setSavedBanner(`Reverted last categorization change (${undoState.txReverts.length} transaction(s) restored).`);
+      setUndoState(null);
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -154,7 +225,7 @@ export function CategoryLearningPage({
               </select>
             </div>
 
-            <div className="space-y-2 pt-1">
+            <div className="space-y-2.5 pt-1">
               <label className="flex items-start gap-2.5 text-sm text-[#3B281B] cursor-pointer">
                 <input
                   type="checkbox"
@@ -165,28 +236,59 @@ export function CategoryLearningPage({
                 <span>
                   <strong>Remember this rule</strong>
                   <span className="block text-xs text-[#6B5342]">
-                    Apply automatically to future {selectedTx.merchant.split(/\s+/).slice(0, 2).join(' ')} transactions
+                    Apply automatically during future imports matching the pattern below
                   </span>
                 </span>
               </label>
 
               {rememberRule && (
-                <label className="flex items-center gap-2.5 text-xs text-[#4A3424] pl-6 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={applyToExisting}
-                    onChange={(e) => setApplyToExisting(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-[#87A96B]"
-                  />
-                  <span>Also re-categorize existing matching transactions</span>
-                </label>
+                <div className="pl-6 space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#5A3E2B] mb-1">
+                      Editable Merchant Match Pattern
+                    </label>
+                    <input
+                      type="text"
+                      value={merchantPattern}
+                      onChange={(e) => setMerchantPattern(e.target.value)}
+                      maxLength={120}
+                      placeholder="e.g. Swiggy"
+                      className="w-full px-3 py-1.5 rounded-lg bg-[#FAF6EC] border border-[#CFC3AE] text-xs font-medium text-[#3B281B]"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2.5 text-xs text-[#4A3424] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applyToExisting}
+                      onChange={(e) => setApplyToExisting(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#87A96B]"
+                    />
+                    <span>
+                      Also re-categorize existing matching transactions ({previewMatchingTxs.length} match
+                      {previewMatchingTxs.length === 1 ? '' : 'es'})
+                    </span>
+                  </label>
+                </div>
               )}
             </div>
 
             {savedBanner && (
-              <div className="p-3 rounded-xl bg-[#E4EEDB] border border-[#9BB983] text-xs font-medium text-[#3F592B] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{savedBanner}</span>
+              <div className="p-3 rounded-xl bg-[#E4EEDB] border border-[#9BB983] text-xs font-medium text-[#3F592B] flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{savedBanner}</span>
+                </span>
+                {undoState && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLastAction}
+                    disabled={undoing}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF6EC] border border-[#9BB983] text-[#3F592B] font-semibold hover:bg-[#EDF3E6] cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {undoing ? 'Undoing...' : 'Undo Last Action'}
+                  </button>
+                )}
               </div>
             )}
 

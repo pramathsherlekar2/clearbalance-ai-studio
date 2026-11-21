@@ -139,7 +139,7 @@ export function FinancialTwinPage({ onNavigate }: { onNavigate: (route: AppRoute
         />
       </div>
 
-      {/* Synchronized 5-Factor Health Score Breakdown */}
+      {/* Synchronized 7-Factor Health Score Breakdown */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
@@ -147,7 +147,7 @@ export function FinancialTwinPage({ onNavigate }: { onNavigate: (route: AppRoute
               Financial Health Score Breakdown ({model.healthScore}/100 · {model.healthStatus})
             </h3>
             <p className="text-xs text-[#6B5342]">
-              Centralized deterministic formula synchronized with Dashboard and Financial Profile.
+              Centralized deterministic 7-factor rubric synchronized with Dashboard and Financial Profile.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#5A3E2B] tabular-nums">
@@ -155,13 +155,15 @@ export function FinancialTwinPage({ onNavigate }: { onNavigate: (route: AppRoute
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: 'Savings Rate', pts: model.healthBreakdown.savingsPts, max: 30, tone: '#87A96B' },
-            { label: 'Emergency Runway', pts: model.healthBreakdown.runwayPts, max: 25, tone: '#6E8F53' },
+            { label: 'Savings Rate', pts: model.healthBreakdown.savingsPts, max: 25, tone: '#87A96B' },
+            { label: 'Emergency Runway', pts: model.healthBreakdown.runwayPts, max: 20, tone: '#6E8F53' },
             { label: 'Debt & Liabilities', pts: model.healthBreakdown.debtPts, max: 20, tone: '#D5851F' },
             { label: 'Fixed Cost Discipline', pts: model.healthBreakdown.fixedCostPts, max: 10, tone: '#5A3E2B' },
-            { label: 'Goals & Stability', pts: model.healthBreakdown.goalStabilityPts, max: 15, tone: '#9E825C' },
+            { label: 'Goals & Expense Pace', pts: model.healthBreakdown.goalStabilityPts, max: 10, tone: '#9E825C' },
+            { label: 'Income Stability', pts: model.healthBreakdown.incomeStabilityPts, max: 8, tone: '#7A9A6B' },
+            { label: 'Data Quality', pts: model.healthBreakdown.dataQualityPts, max: 7, tone: '#B4532A' },
           ].map((factor) => {
             const pct = Math.min(100, Math.round((factor.pts / factor.max) * 100));
             return (

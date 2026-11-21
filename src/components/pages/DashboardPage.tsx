@@ -10,13 +10,13 @@ import {
   Landmark,
   Laptop,
   Lightbulb,
+  PiggyBank,
   Repeat,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
   Target,
-  Upload,
   Wallet,
   Zap,
 } from 'lucide-react';
@@ -131,16 +131,16 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                 Welcome to your ClearBalance Living Money Model
               </h2>
               <p className="text-sm text-[#6B5342] mt-1">
-                Your balances start at {formatCurrency(0, currency)}. Add your financial profile, import a bank statement, or load a sample dataset to explore every workspace feature.
+                Your balances start at {formatCurrency(0, currency)}. Add your financial profile, set a monthly budget plan, or load a sample dataset to explore every workspace feature.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Button variant="walnut" size="sm" onClick={() => onNavigate('profile')}>
                 Set Financial Profile
               </Button>
-              <Button variant="primary" size="sm" onClick={() => onNavigate('statements')}>
-                <Upload className="w-3.5 h-3.5" />
-                Import Statement
+              <Button variant="primary" size="sm" onClick={() => onNavigate('budgets')}>
+                <PiggyBank className="w-3.5 h-3.5" />
+                Smart Budget Planner
               </Button>
               <Button
                 variant="secondary"
@@ -236,7 +236,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
             {showScoreInfo && (
               <div className="mb-3 p-2.5 rounded-xl bg-[#EAE0CE] text-[11px] text-[#4A3424] leading-relaxed tabular-nums">
-                Savings {model.healthBreakdown.savingsPts}/30 · Runway {model.healthBreakdown.runwayPts}/25 · Debt {model.healthBreakdown.debtPts}/20 · Fixed Costs {model.healthBreakdown.fixedCostPts}/10 · Goals & Stability {model.healthBreakdown.goalStabilityPts}/15
+                Savings {model.healthBreakdown.savingsPts}/25 · Runway {model.healthBreakdown.runwayPts}/20 · Debt {model.healthBreakdown.debtPts}/20 · Fixed Costs {model.healthBreakdown.fixedCostPts}/10 · Goals & Stability {model.healthBreakdown.goalStabilityPts}/10 · Income Stability {model.healthBreakdown.incomeStabilityPts}/8 · Data Quality {model.healthBreakdown.dataQualityPts}/7
               </div>
             )}
 
@@ -244,7 +244,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               <CircularHealthGauge score={model.healthScore} />
 
               <div className="space-y-2 text-center sm:text-left lg:text-center xl:text-left">
-                <span className="inline-block px-3.5 py-1 rounded-full text-xs font-semibold bg-[#87A96B] text-[#FAF6EC] shadow-xs">
+                <span className="inline-block px-3 py-1 rounded-lg text-xs font-semibold bg-[#87A96B] text-[#FAF6EC] shadow-xs">
                   {model.healthStatus}
                 </span>
                 <p className="text-sm text-[#4A3424] leading-relaxed">
@@ -485,7 +485,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
 
             {recentTxs.length === 0 ? (
               <p className="text-xs text-[#6B5342] py-6 text-center">
-                No transactions logged yet. Import a CSV or add one manually.
+                No transactions logged yet. Add a transaction or reconcile a statement to populate your ledger.
               </p>
             ) : (
               <div className="divide-y divide-[#E7DEC9]">

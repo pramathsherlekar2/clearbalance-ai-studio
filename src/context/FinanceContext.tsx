@@ -4,6 +4,7 @@ import { auth, googleProvider, testFirestoreConnection } from '../lib/firebase';
 import {
   ensureUserProfile,
   subscribeAnomalies,
+  subscribeBudgets,
   subscribeCalendarEvents,
   subscribeCategoryRules,
   subscribeDebts,
@@ -15,8 +16,10 @@ import {
   subscribeImportLogs,
   subscribeNudges,
   subscribeProfileHistory,
+  subscribeReconciliationLogs,
   subscribeRecurringPayments,
   subscribeSavedScenarios,
+  subscribeScamChecks,
   subscribeTransactions,
   subscribeUserHouseholds,
   subscribeUserProfile,
@@ -37,9 +40,12 @@ import {
   HouseholdGoal,
   HouseholdMember,
   ImportLog,
+  MonthlyBudget,
   ProfileSnapshot,
+  ReconciliationLog,
   RecurringPayment,
   SavedScenario,
+  ScamCheckRecord,
   SpendingNudge,
   Transaction,
   UserProfile,
@@ -63,6 +69,9 @@ interface FinanceContextValue {
   debts: DebtAccount[];
   calendarEvents: CalendarEvent[];
   importLogs: ImportLog[];
+  budgets: MonthlyBudget[];
+  reconciliationLogs: ReconciliationLog[];
+  scamChecks: ScamCheckRecord[];
   households: Household[];
   activeHouseholdId: string | null;
   setActiveHouseholdId: (id: string | null) => void;
@@ -99,6 +108,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [debts, setDebts] = useState<DebtAccount[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [importLogs, setImportLogs] = useState<ImportLog[]>([]);
+  const [budgets, setBudgets] = useState<MonthlyBudget[]>([]);
+  const [reconciliationLogs, setReconciliationLogs] = useState<ReconciliationLog[]>([]);
+  const [scamChecks, setScamChecks] = useState<ScamCheckRecord[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [activeHouseholdId, setActiveHouseholdId] = useState<string | null>(null);
   const [householdMembers, setHouseholdMembers] = useState<HouseholdMember[]>([]);
@@ -143,6 +155,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setDebts([]);
         setCalendarEvents([]);
         setImportLogs([]);
+        setBudgets([]);
+        setReconciliationLogs([]);
+        setScamChecks([]);
         setHouseholds([]);
         setActiveHouseholdId(null);
         setHouseholdMembers([]);
@@ -172,6 +187,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       subscribeDebts(uid, setDebts),
       subscribeCalendarEvents(uid, setCalendarEvents),
       subscribeImportLogs(uid, setImportLogs),
+      subscribeBudgets(uid, setBudgets),
+      subscribeReconciliationLogs(uid, setReconciliationLogs),
+      subscribeScamChecks(uid, setScamChecks),
       subscribeUserHouseholds(uid, (items) => {
         setHouseholds(items);
         setActiveHouseholdId((prev) =>
@@ -214,7 +232,41 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    await signOut(auth);
+    setConnectionError(null);
+    try {
+      await signOut(auth);
+      setProfile(null);
+      setTransactions([]);
+      setCategoryRules([]);
+      setRecurringPayments([]);
+      setGoals([]);
+      setSavedScenarios([]);
+      setNudges([]);
+      setProfileHistory([]);
+      setEducationProgress([]);
+      setAnomalies([]);
+      setDebts([]);
+      setCalendarEvents([]);
+      setImportLogs([]);
+      setBudgets([]);
+      setReconciliationLogs([]);
+      setScamChecks([]);
+      setHouseholds([]);
+      setActiveHouseholdId(null);
+      setHouseholdMembers([]);
+      setHouseholdExpenses([]);
+      setHouseholdGoals([]);
+      if (typeof window !== 'undefined' && window.location.hash) {
+        window.location.hash = '';
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? `Sign out failed: ${err.message}`
+          : 'Unable to sign out right now. Please try again.';
+      setConnectionError(msg);
+      throw new Error(msg);
+    }
   };
 
   return (
@@ -237,6 +289,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         debts,
         calendarEvents,
         importLogs,
+        budgets,
+        reconciliationLogs,
+        scamChecks,
         households,
         activeHouseholdId,
         setActiveHouseholdId,

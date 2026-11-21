@@ -96,8 +96,14 @@ export function DataConfidencePage({ onNavigate }: { onNavigate: (route: AppRout
             <Button variant="secondary" size="sm" onClick={() => onNavigate('profile')}>
               Complete Profile
             </Button>
-            <Button variant="walnut" size="sm" onClick={() => onNavigate('statements')}>
-              Import Missing Statements
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('reconciliation')}>
+              Reconcile Statement
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('irregular-income')}>
+              Income Volatility
+            </Button>
+            <Button variant="walnut" size="sm" onClick={() => onNavigate('budgets')}>
+              Smart Budget Planner
             </Button>
           </div>
         </div>
@@ -329,7 +335,7 @@ export function DataConfidencePage({ onNavigate }: { onNavigate: (route: AppRout
 
         {importLogs.length === 0 ? (
           <p className="text-xs text-[#6B5342] py-4">
-            No statement import audit logs recorded yet. Upload a CSV, PDF, or SMS batch in Statements & Import.
+            No statement import audit logs recorded yet.
           </p>
         ) : (
           <div className="overflow-x-auto">

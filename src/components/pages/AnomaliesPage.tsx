@@ -290,10 +290,10 @@ export function AnomaliesPage({ onNavigate }: { onNavigate: (route: AppRoute) =>
           <EmptyState
             icon={<Radar className="w-6 h-6" />}
             title="Need at least 3 expense records for baseline comparison"
-            description="ClearBalance never invents fake alerts. Import a bank statement or record a few expenses so statistical baselines can detect genuine outliers or duplicate charges."
+            description="ClearBalance never invents fake alerts. Record a few expenses in Transactions so statistical baselines can detect genuine outliers or duplicate charges."
             action={
-              <Button variant="walnut" size="sm" onClick={() => onNavigate('statements')}>
-                Import Statements
+              <Button variant="walnut" size="sm" onClick={() => onNavigate('transactions')}>
+                Record Expenses
               </Button>
             }
           />

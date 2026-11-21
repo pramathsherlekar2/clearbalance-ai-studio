@@ -78,10 +78,18 @@ export function getGreetingPrefix(): string {
 export const CATEGORY_COLORS: Record<TransactionCategory, string> = {
   'Food & Dining': '#5A3E2B',
   'Rent & Bills': '#87A96B',
+  Housing: '#6B8E55',
+  Utilities: '#8EA885',
+  Transportation: '#5C7B88',
+  Healthcare: '#9B6A6C',
+  Education: '#7C6C8E',
+  Entertainment: '#C48B45',
   Shopping: '#D5851F',
   Travel: '#6D8C7A',
   Subscriptions: '#B87A4B',
+  Transfers: '#9A8C7D',
   Salary: '#6E8F53',
+  Income: '#5A7B41',
   Investments: '#9E825C',
   Other: '#B6A894',
 };
@@ -124,8 +132,12 @@ export interface HealthScoreBreakdown {
   debtPts: number;
   fixedCostPts: number;
   goalStabilityPts: number;
+  incomeStabilityPts: number;
+  dataQualityPts: number;
   debtToAnnualIncomePct: number;
   fixedExpenseRatioPct: number;
+  incomeStabilityRatioPct: number;
+  dataQualityPct: number;
 }
 
 export interface ComputedFinancialModel {
@@ -164,13 +176,15 @@ export interface ComputedFinancialModel {
 }
 
 /**
- * Centralized deterministic Financial Health Score calculation (0-100).
+ * Centralized deterministic 7-Factor Financial Health Score calculation (0-100).
  * Factors:
- *  - Savings Rate (30 pts)
- *  - Emergency Fund Runway (25 pts)
- *  - Debt & Liabilities Burden (20 pts) — responds to both liability amount and liability count
+ *  - Savings Rate (25 pts)
+ *  - Emergency Fund Runway (20 pts)
+ *  - Debt & Liabilities Burden (20 pts)
  *  - Fixed Expense Discipline (10 pts)
- *  - Goal Progress & Expense Stability (15 pts)
+ *  - Goal Progress & Expense Stability (10 pts)
+ *  - Income Stability (8 pts)
+ *  - Financial Data Quality (7 pts)
  */
 export function computeFinancialHealthScore(params: {
   hasAnyFinancialData: boolean;
@@ -185,6 +199,8 @@ export function computeFinancialHealthScore(params: {
   liabilityCount: number;
   expenseDeltaPct: number;
   goals: FinancialGoal[];
+  incomeStabilityScore?: number;
+  dataQualityScore?: number;
 }): HealthScoreBreakdown {
   const {
     hasAnyFinancialData,
@@ -198,6 +214,8 @@ export function computeFinancialHealthScore(params: {
     liabilityCount,
     expenseDeltaPct,
     goals,
+    incomeStabilityScore,
+    dataQualityScore,
   } = params;
 
   if (!hasAnyFinancialData) {
@@ -208,20 +226,24 @@ export function computeFinancialHealthScore(params: {
       debtPts: 0,
       fixedCostPts: 0,
       goalStabilityPts: 0,
+      incomeStabilityPts: 0,
+      dataQualityPts: 0,
       debtToAnnualIncomePct: 0,
       fixedExpenseRatioPct: 0,
+      incomeStabilityRatioPct: 0,
+      dataQualityPct: 0,
     };
   }
 
-  // 1. Savings Rate (30 pts)
+  // 1. Savings Rate (25 pts)
   const effectiveTarget = Math.max(20, savingsTargetRate || 25);
   const savingsPts = Number(
-    Math.min(30, Math.max(0, (Math.max(0, savingsRate) / effectiveTarget) * 30)).toFixed(1)
+    Math.min(25, Math.max(0, (Math.max(0, savingsRate) / effectiveTarget) * 25)).toFixed(1)
   );
 
-  // 2. Emergency Fund Runway (25 pts — 6 months = full score)
+  // 2. Emergency Fund Runway (20 pts — 6 months = full score)
   const runwayPts = Number(
-    Math.min(25, Math.max(0, (emergencyRunwayMonths / 6) * 25)).toFixed(1)
+    Math.min(20, Math.max(0, (emergencyRunwayMonths / 6) * 20)).toFixed(1)
   );
 
   // 3. Debt & Liabilities Ratio (20 pts)
@@ -231,9 +253,7 @@ export function computeFinancialHealthScore(params: {
   const debtToAnnualIncomePct = Math.round(debtRatio * 100);
   let debtPts = 20;
   if (liabilities > 0) {
-    // 0 ratio -> 20 pts, 0.5x annual income -> 12 pts, 1.0x -> 6 pts, >= 2.0x -> 0 pts
     const baseDebtPts = Math.max(0, 20 * (1 - Math.min(1.8, debtRatio) / 1.8));
-    // Minor fragmentation adjustment for multiple separate debt accounts (distinct from total amount)
     const countPenalty = liabilityCount > 1 ? Math.min(2, (liabilityCount - 1) * 0.5) : 0;
     debtPts = Number(Math.max(0, baseDebtPts - countPenalty).toFixed(1));
   }
@@ -255,19 +275,46 @@ export function computeFinancialHealthScore(params: {
     fixedCostPts = 3;
   }
 
-  // 5. Goal Progress (10 pts) + Expense Stability (5 pts)
+  // 5. Goal Progress (6 pts) + Expense Stability (4 pts) = 10 pts
   const goalCompletionAvg =
     goals.length > 0
       ? goals.reduce((s, g) => s + Math.min(1, g.savedAmount / Math.max(1, g.targetAmount)), 0) / goals.length
       : 0.45;
-  const goalPts = goalCompletionAvg * 10;
+  const goalPts = goalCompletionAvg * 6;
   const stabilityPts =
-    expenseDeltaPct <= 5 ? 5 : Math.max(1, 5 - (expenseDeltaPct - 5) * 0.25);
+    expenseDeltaPct <= 5 ? 4 : Math.max(0.5, 4 - (expenseDeltaPct - 5) * 0.2);
   const goalStabilityPts = Number((goalPts + stabilityPts).toFixed(1));
+
+  // 6. Income Stability (8 pts)
+  const resolvedIncomeRatio =
+    incomeStabilityScore !== undefined ? Math.min(100, Math.max(0, Math.round(incomeStabilityScore))) : 56;
+  const incomeStabilityPts =
+    incomeStabilityScore !== undefined
+      ? Number(((resolvedIncomeRatio / 100) * 8).toFixed(1))
+      : 4.5;
+
+  // 7. Financial Data Quality (7 pts)
+  const resolvedQualityRatio =
+    dataQualityScore !== undefined ? Math.min(100, Math.max(0, Math.round(dataQualityScore))) : 57;
+  const dataQualityPts =
+    dataQualityScore !== undefined
+      ? Number(((resolvedQualityRatio / 100) * 7).toFixed(1))
+      : 4.0;
 
   const total = Math.min(
     100,
-    Math.max(8, Math.round(savingsPts + runwayPts + debtPts + fixedCostPts + goalStabilityPts))
+    Math.max(
+      0,
+      Math.round(
+        savingsPts +
+          runwayPts +
+          debtPts +
+          fixedCostPts +
+          goalStabilityPts +
+          incomeStabilityPts +
+          dataQualityPts
+      )
+    )
   );
 
   return {
@@ -277,8 +324,12 @@ export function computeFinancialHealthScore(params: {
     debtPts,
     fixedCostPts,
     goalStabilityPts,
+    incomeStabilityPts,
+    dataQualityPts,
     debtToAnnualIncomePct,
     fixedExpenseRatioPct,
+    incomeStabilityRatioPct: resolvedIncomeRatio,
+    dataQualityPct: resolvedQualityRatio,
   };
 }
 
@@ -415,6 +466,27 @@ export function computeFinancialModel(
   const hasAnyFinancialData =
     monthlyIncome > 0 || transactions.length > 0 || emergencyFund > 0 || liabilities > 0 || fixedBaseline > 0;
 
+  // Compute recorded income stability & ledger data quality for the 7-factor score
+  const recordedIncomeBuckets = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type === 'income' && !tx.excludeFromIncome && /^\d{4}-\d{2}/.test(tx.date)) {
+      const ym = tx.date.slice(0, 7);
+      recordedIncomeBuckets.set(ym, (recordedIncomeBuckets.get(ym) ?? 0) + tx.amount);
+    }
+  }
+  const incAmounts = Array.from(recordedIncomeBuckets.values());
+  let incomeStabilityScore: number | undefined;
+  if (incAmounts.length >= 2) {
+    const meanInc = incAmounts.reduce((s, v) => s + v, 0) / incAmounts.length;
+    if (meanInc > 0) {
+      const variance =
+        incAmounts.reduce((s, v) => s + Math.pow(v - meanInc, 2), 0) / (incAmounts.length - 1);
+      const cvPct = (Math.sqrt(variance) / meanInc) * 100;
+      incomeStabilityScore = Math.max(10, Math.min(100, Math.round(100 - Math.min(90, (cvPct / 75) * 90))));
+    }
+  }
+  const completenessMetrics = computeDataCompletenessMetrics(profile, transactions, recurring, goals);
+
   const healthBreakdown = computeFinancialHealthScore({
     hasAnyFinancialData,
     monthlyIncome,
@@ -428,6 +500,8 @@ export function computeFinancialModel(
     liabilityCount,
     expenseDeltaPct,
     goals,
+    incomeStabilityScore,
+    dataQualityScore: hasAnyFinancialData ? completenessMetrics.completenessScore : undefined,
   });
 
   const healthScore = healthBreakdown.total;
@@ -807,13 +881,21 @@ export function computeFinancialReport(
   const monthlyIncomeRef = Math.max(profile?.monthlyIncome ?? 0, incomeTotal / Math.max(1, monthMultiplier));
   const discretionaryPool = Math.max(0, monthlyIncomeRef - (profile?.fixedExpenses ?? 0));
   const monthlyCategoryBudgets: Record<TransactionCategory, number> = {
-    'Rent & Bills': Math.round(profile?.fixedExpenses ?? monthlyIncomeRef * 0.35),
-    'Food & Dining': Math.round(discretionaryPool * 0.3),
-    Shopping: Math.round(discretionaryPool * 0.2),
-    Travel: Math.round(discretionaryPool * 0.15),
-    Subscriptions: Math.round(discretionaryPool * 0.1),
-    Other: Math.round(discretionaryPool * 0.25),
+    'Rent & Bills': Math.round((profile?.fixedExpenses ?? monthlyIncomeRef * 0.35) * 0.55),
+    Housing: Math.round((profile?.fixedExpenses ?? monthlyIncomeRef * 0.35) * 0.35),
+    Utilities: Math.round((profile?.fixedExpenses ?? monthlyIncomeRef * 0.35) * 0.1),
+    'Food & Dining': Math.round(discretionaryPool * 0.25),
+    Shopping: Math.round(discretionaryPool * 0.14),
+    Travel: Math.round(discretionaryPool * 0.1),
+    Transportation: Math.round(discretionaryPool * 0.1),
+    Healthcare: Math.round(discretionaryPool * 0.08),
+    Education: Math.round(discretionaryPool * 0.08),
+    Entertainment: Math.round(discretionaryPool * 0.07),
+    Subscriptions: Math.round(discretionaryPool * 0.08),
+    Other: Math.round(discretionaryPool * 0.1),
+    Transfers: 0,
     Salary: 0,
+    Income: 0,
     Investments: 0,
   };
 

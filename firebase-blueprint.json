@@ -73,10 +73,18 @@
           "enum": [
             "Food & Dining",
             "Rent & Bills",
+            "Housing",
+            "Utilities",
+            "Transportation",
+            "Healthcare",
+            "Education",
+            "Entertainment",
             "Shopping",
             "Travel",
             "Subscriptions",
+            "Transfers",
             "Salary",
+            "Income",
             "Investments",
             "Other"
           ],
@@ -93,6 +101,7 @@
         "notes": { "type": "string", "maxLength": 300 },
         "reference": { "type": "string", "maxLength": 80 },
         "isRecurring": { "type": "boolean" },
+        "excludeFromIncome": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -128,10 +137,18 @@
           "enum": [
             "Food & Dining",
             "Rent & Bills",
+            "Housing",
+            "Utilities",
+            "Transportation",
+            "Healthcare",
+            "Education",
+            "Entertainment",
             "Shopping",
             "Travel",
             "Subscriptions",
+            "Transfers",
             "Salary",
+            "Income",
             "Investments",
             "Other"
           ],
@@ -748,6 +765,115 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ReconciliationLog": {
+      "title": "ReconciliationLog",
+      "description": "Audit log of statement reconciliation comparisons against ClearBalance ledger",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "statementPeriod": { "type": "string", "maxLength": 60 },
+        "openingBalance": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "matchedCount": { "type": "number" },
+        "missingCount": { "type": "number" },
+        "duplicateCount": { "type": "number" },
+        "discrepancyCount": { "type": "number" },
+        "summaryNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fileName",
+        "statementPeriod",
+        "openingBalance",
+        "closingBalance",
+        "matchedCount",
+        "missingCount",
+        "duplicateCount",
+        "discrepancyCount",
+        "summaryNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScamCheckRecord": {
+      "title": "ScamCheckRecord",
+      "description": "Saved static phishing, SMS, UPI prompt, or suspicious URL check history",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inputSnippet": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "riskLevel": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"], "maxLength": 16 },
+        "confidence": { "type": "number" },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "indicatorsSummary": { "type": "string", "maxLength": 400 },
+        "analysisSource": { "type": "string", "enum": ["ai", "local"], "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "inputSnippet",
+        "riskLevel",
+        "confidence",
+        "explanation",
+        "indicatorsSummary",
+        "analysisSource",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlyBudget": {
+      "title": "MonthlyBudget",
+      "description": "User monthly overall and category spending budgets with optional carry-forward and alert tracking",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "period": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "overallLimit": { "type": "number" },
+        "categoryLimits": { "type": "object" },
+        "carryForwardEnabled": { "type": "boolean" },
+        "carryForwardAmount": { "type": "number" },
+        "triggeredAlerts": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "period",
+        "overallLimit",
+        "categoryLimits",
+        "carryForwardEnabled",
+        "carryForwardAmount",
+        "triggeredAlerts",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -802,6 +928,18 @@
     "/users/{userId}/importLogs/{logId}": {
       "schema": { "$ref": "#/entities/ImportLog" },
       "description": "Statement import audit logs powering Data Confidence & Accuracy Centre"
+    },
+    "/users/{userId}/reconciliationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ReconciliationLog" },
+      "description": "Statement vs ledger reconciliation audit history"
+    },
+    "/users/{userId}/scamChecks/{checkId}": {
+      "schema": { "$ref": "#/entities/ScamCheckRecord" },
+      "description": "Saved static phishing and payment prompt safety checks"
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/MonthlyBudget" },
+      "description": "Monthly overall and category spending budgets owned exclusively by userId"
     },
     "/households/{householdId}": {
       "schema": { "$ref": "#/entities/Household" },

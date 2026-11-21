@@ -28,9 +28,12 @@ import {
   HouseholdInvite,
   HouseholdMember,
   ImportLog,
+  MonthlyBudget,
   ProfileSnapshot,
+  ReconciliationLog,
   RecurringPayment,
   SavedScenario,
+  ScamCheckRecord,
   SpendingNudge,
   Transaction,
   TransactionCategory,
@@ -297,6 +300,42 @@ export const subscribeImportLogs = (userId: string, cb: (items: ImportLog[]) => 
     );
   });
 
+export const subscribeReconciliationLogs = (
+  userId: string,
+  cb: (items: ReconciliationLog[]) => void
+) =>
+  subscribeUserSubcollection<ReconciliationLog>(userId, 'reconciliationLogs', (items) => {
+    cb(
+      [...items].sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        return tb - ta;
+      })
+    );
+  });
+
+export const subscribeScamChecks = (
+  userId: string,
+  cb: (items: ScamCheckRecord[]) => void
+) =>
+  subscribeUserSubcollection<ScamCheckRecord>(userId, 'scamChecks', (items) => {
+    cb(
+      [...items].sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        return tb - ta;
+      })
+    );
+  });
+
+export const subscribeBudgets = (
+  userId: string,
+  cb: (items: MonthlyBudget[]) => void
+) =>
+  subscribeUserSubcollection<MonthlyBudget>(userId, 'budgets', (items) => {
+    cb([...items].sort((a, b) => b.period.localeCompare(a.period)));
+  });
+
 // Transactions CRUD
 export async function addTransaction(
   userId: string,
@@ -426,10 +465,101 @@ export async function updateTransactionCategory(
   }
 }
 
+export async function updateTransactionFields(
+  userId: string,
+  txId: string,
+  updates: Partial<{
+    merchant: string;
+    amount: number;
+    type: 'income' | 'expense';
+    category: TransactionCategory;
+    date: string;
+    notes: string;
+    reference: string;
+    isRecurring: boolean;
+    excludeFromIncome: boolean;
+  }>
+): Promise<void> {
+  const path = `users/${userId}/transactions/${txId}`;
+  try {
+    const clean: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (updates.merchant !== undefined) clean.merchant = updates.merchant.trim().slice(0, 120) || 'Merchant';
+    if (updates.amount !== undefined) clean.amount = Math.max(0.01, Number(updates.amount) || 1);
+    if (updates.type !== undefined) clean.type = updates.type === 'income' ? 'income' : 'expense';
+    if (updates.category !== undefined) clean.category = clampCategory(updates.category);
+    if (updates.date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(updates.date)) clean.date = updates.date;
+    if (updates.notes !== undefined) clean.notes = updates.notes.slice(0, 300);
+    if (updates.reference !== undefined) clean.reference = updates.reference.trim().slice(0, 80);
+    if (updates.isRecurring !== undefined) clean.isRecurring = Boolean(updates.isRecurring);
+    if (updates.excludeFromIncome !== undefined) clean.excludeFromIncome = Boolean(updates.excludeFromIncome);
+    await updateDoc(doc(db, 'users', userId, 'transactions', txId), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteTransaction(userId: string, txId: string): Promise<void> {
   const path = `users/${userId}/transactions/${txId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'transactions', txId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addReconciliationLog(
+  userId: string,
+  log: Omit<ReconciliationLog, 'id' | 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const id = generateRecordId('recn');
+  const path = `users/${userId}/reconciliationLogs/${id}`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'reconciliationLogs', id), {
+      userId,
+      fileName: log.fileName.trim().slice(0, 140) || 'Statement Reconciliation',
+      statementPeriod: log.statementPeriod.trim().slice(0, 60) || 'Uploaded Period',
+      openingBalance: Number(log.openingBalance) || 0,
+      closingBalance: Number(log.closingBalance) || 0,
+      matchedCount: Math.max(0, Math.round(log.matchedCount)),
+      missingCount: Math.max(0, Math.round(log.missingCount)),
+      duplicateCount: Math.max(0, Math.round(log.duplicateCount)),
+      discrepancyCount: Math.max(0, Math.round(log.discrepancyCount)),
+      summaryNote: log.summaryNote.trim().slice(0, 300),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function addScamCheck(
+  userId: string,
+  record: Omit<ScamCheckRecord, 'id' | 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  const id = generateRecordId('scm');
+  const path = `users/${userId}/scamChecks/${id}`;
+  try {
+    await setDoc(doc(db, 'users', userId, 'scamChecks', id), {
+      userId,
+      inputSnippet: record.inputSnippet.trim().slice(0, 400) || 'Checked message',
+      riskLevel: record.riskLevel,
+      confidence: Math.min(100, Math.max(0, Math.round(record.confidence))),
+      explanation: record.explanation.trim().slice(0, 500) || 'Static pattern inspection complete.',
+      indicatorsSummary: record.indicatorsSummary.trim().slice(0, 400),
+      analysisSource: record.analysisSource === 'ai' ? 'ai' : 'local',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteScamCheck(userId: string, checkId: string): Promise<void> {
+  const path = `users/${userId}/scamChecks/${checkId}`;
+  try {
+    await deleteDoc(doc(db, 'users', userId, 'scamChecks', checkId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -724,8 +854,10 @@ export async function addSpendingNudge(
 export async function addSpendingNudgeIfUnique(
   userId: string,
   nudge: Omit<SpendingNudge, 'id' | 'userId' | 'createdAt' | 'updatedAt'>,
-  existingNudges: SpendingNudge[]
+  existingNudges: SpendingNudge[],
+  notificationsEnabled = true
 ): Promise<boolean> {
+  if (!notificationsEnabled) return false;
   const normKey = `${nudge.title.trim().toLowerCase()}|${nudge.category.trim().toLowerCase()}`;
   const duplicate = existingNudges.some(
     (n) => !n.dismissed && `${n.title.trim().toLowerCase()}|${n.category.trim().toLowerCase()}` === normKey
@@ -751,14 +883,17 @@ export async function markAllNudgesAsRead(userId: string, nudgeIds: string[]): P
   if (nudgeIds.length === 0) return;
   const path = `users/${userId}/nudges`;
   try {
-    const batch = writeBatch(db);
-    for (const id of nudgeIds.slice(0, 100)) {
-      batch.update(doc(db, 'users', userId, 'nudges', id), {
-        read: true,
-        updatedAt: serverTimestamp(),
-      });
+    const chunkSize = 450;
+    for (let i = 0; i < nudgeIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const id of nudgeIds.slice(i, i + chunkSize)) {
+        batch.update(doc(db, 'users', userId, 'nudges', id), {
+          read: true,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
     }
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1438,6 +1573,134 @@ export async function removeHouseholdMember(
   }
 }
 
+// Monthly Budgets CRUD
+function sanitizeCategoryLimits(
+  raw: Partial<Record<TransactionCategory, number>>
+): Partial<Record<TransactionCategory, number>> {
+  const clean: Partial<Record<TransactionCategory, number>> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const cat = clampCategory(k);
+    const num = Number(v);
+    if (Number.isFinite(num) && num > 0 && num <= 1_000_000_000) {
+      clean[cat] = Math.round(num);
+    }
+  }
+  return clean;
+}
+
+export async function createMonthlyBudget(
+  userId: string,
+  input: {
+    period: string;
+    overallLimit: number;
+    categoryLimits: Partial<Record<TransactionCategory, number>>;
+    carryForwardEnabled: boolean;
+    carryForwardAmount: number;
+    notes?: string;
+  }
+): Promise<string> {
+  const period = input.period.trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    throw new Error('Budget period must be in YYYY-MM format.');
+  }
+  const overallLimit = Number(input.overallLimit);
+  if (!Number.isFinite(overallLimit) || overallLimit <= 0 || overallLimit > 1_000_000_000) {
+    throw new Error('Overall monthly budget limit must be greater than 0.');
+  }
+
+  const budgetId = sanitizeId(`budget_${period.replace(/[^0-9]/g, '_')}`);
+  const path = `users/${userId}/budgets/${budgetId}`;
+  const docRef = doc(db, 'users', userId, 'budgets', budgetId);
+
+  try {
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      throw new Error(`A budget for ${period} already exists. Please edit the existing budget instead.`);
+    }
+
+    await setDoc(docRef, {
+      userId,
+      period,
+      overallLimit: Math.round(overallLimit),
+      categoryLimits: sanitizeCategoryLimits(input.categoryLimits),
+      carryForwardEnabled: Boolean(input.carryForwardEnabled),
+      carryForwardAmount: Math.max(0, Math.round(Number(input.carryForwardAmount) || 0)),
+      triggeredAlerts: [],
+      notes: (input.notes ?? '').trim().slice(0, 300),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return budgetId;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('already exists')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateMonthlyBudget(
+  userId: string,
+  budgetId: string,
+  updates: {
+    overallLimit: number;
+    categoryLimits: Partial<Record<TransactionCategory, number>>;
+    carryForwardEnabled: boolean;
+    carryForwardAmount: number;
+    notes?: string;
+  }
+): Promise<void> {
+  const overallLimit = Number(updates.overallLimit);
+  if (!Number.isFinite(overallLimit) || overallLimit <= 0 || overallLimit > 1_000_000_000) {
+    throw new Error('Overall monthly budget limit must be greater than 0.');
+  }
+  const path = `users/${userId}/budgets/${budgetId}`;
+  try {
+    await updateDoc(doc(db, 'users', userId, 'budgets', budgetId), {
+      overallLimit: Math.round(overallLimit),
+      categoryLimits: sanitizeCategoryLimits(updates.categoryLimits),
+      carryForwardEnabled: Boolean(updates.carryForwardEnabled),
+      carryForwardAmount: Math.max(0, Math.round(Number(updates.carryForwardAmount) || 0)),
+      notes: (updates.notes ?? '').trim().slice(0, 300),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateBudgetTriggeredAlerts(
+  userId: string,
+  budgetId: string,
+  triggeredAlerts: string[]
+): Promise<void> {
+  const path = `users/${userId}/budgets/${budgetId}`;
+  try {
+    const clean = Array.from(
+      new Set(
+        triggeredAlerts
+          .filter((s) => typeof s === 'string' && s.trim().length > 0)
+          .map((s) => s.trim().slice(0, 80))
+      )
+    ).slice(-100);
+    await updateDoc(doc(db, 'users', userId, 'budgets', budgetId), {
+      triggeredAlerts: clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMonthlyBudget(userId: string, budgetId: string): Promise<void> {
+  const path = `users/${userId}/budgets/${budgetId}`;
+  try {
+    await deleteDoc(doc(db, 'users', userId, 'budgets', budgetId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 // Explicit Demo Dataset Importer (ONLY invoked by explicit user click)
 export async function importSampleFinancialDataset(userId: string): Promise<void> {
   const now = new Date();
@@ -1593,6 +1856,45 @@ export async function importSampleFinancialDataset(userId: string): Promise<void
     savingsRate: 31,
     healthScore: 78,
     netBalance: 142500,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const prevBudgetId = sanitizeId(`budget_${prevYm.replace(/[^0-9]/g, '_')}`);
+  batch.set(doc(db, 'users', userId, 'budgets', prevBudgetId), {
+    userId,
+    period: prevYm,
+    overallLimit: 40000,
+    categoryLimits: {
+      'Rent & Bills': 13000,
+      'Food & Dining': 10000,
+      Shopping: 6000,
+      Travel: 5000,
+    },
+    carryForwardEnabled: false,
+    carryForwardAmount: 0,
+    triggeredAlerts: [],
+    notes: 'Previous month baseline budget',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const currentBudgetId = sanitizeId(`budget_${ym.replace(/[^0-9]/g, '_')}`);
+  batch.set(doc(db, 'users', userId, 'budgets', currentBudgetId), {
+    userId,
+    period: ym,
+    overallLimit: 46000,
+    categoryLimits: {
+      'Rent & Bills': 13000,
+      'Food & Dining': 12000,
+      Shopping: 7000,
+      Travel: 5500,
+      Subscriptions: 4000,
+    },
+    carryForwardEnabled: true,
+    carryForwardAmount: 7300,
+    triggeredAlerts: [],
+    notes: 'Current monthly spending budget with carry-forward enabled',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

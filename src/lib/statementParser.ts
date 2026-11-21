@@ -10,12 +10,161 @@ export interface ParsedStatementRow {
   isRecurring: boolean;
   notes: string;
   reference?: string;
+  debit?: number;
+  credit?: number;
+  availableBalance?: number;
+  uncertainFields?: string[];
+  uncertainNote?: string;
 }
 
 export interface StatementDocumentAnalysis {
   isFinancialDocument: boolean;
   rejectionReason?: string;
   rows: ParsedStatementRow[];
+  metadata?: StatementSummaryMetadata;
+}
+
+export interface StatementSummaryMetadata {
+  openingBalance?: number;
+  closingBalance?: number;
+  availableBalance?: number;
+  totalCredits?: number;
+  totalDebits?: number;
+  statementPeriod?: string;
+  imageQuality?: 'clear' | 'fair' | 'poor_blurry';
+  imageQualityNote?: string;
+}
+
+export type SupportedStatementFormat = 'csv' | 'pdf' | 'txt' | 'png' | 'jpeg';
+
+export const STATEMENT_MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const STATEMENT_MAX_PDF_BYTES = 25 * 1024 * 1024; // 25 MB
+export const STATEMENT_MAX_TEXT_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function detectStatementFileFormat(
+  fileName: string,
+  mimeType?: string
+): SupportedStatementFormat | null {
+  const lower = (fileName || '').trim().toLowerCase();
+  const mime = (mimeType || '').trim().toLowerCase();
+
+  if (lower.endsWith('.csv')) return 'csv';
+  if (lower.endsWith('.txt')) return 'txt';
+  if (lower.endsWith('.pdf')) return 'pdf';
+  if (lower.endsWith('.png')) return 'png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'jpeg';
+
+  if (mime === 'text/csv' || mime === 'application/csv') return 'csv';
+  if (mime === 'text/plain') return 'txt';
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpeg';
+
+  return null;
+}
+
+export function validateStatementFileSize(
+  sizeBytes: number,
+  format: SupportedStatementFormat
+): { valid: boolean; reason?: string } {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return { valid: false, reason: 'The uploaded file is empty (0 bytes).' };
+  }
+  if (format === 'png' || format === 'jpeg') {
+    if (sizeBytes < 64) {
+      return {
+        valid: false,
+        reason: 'The uploaded image file is too small or corrupted to be a valid bank statement scan.',
+      };
+    }
+    if (sizeBytes > STATEMENT_MAX_IMAGE_BYTES) {
+      return {
+        valid: false,
+        reason: `Image exceeds the 10 MB upload limit (${formatFileSize(sizeBytes)}). Please compress or crop to statement pages.`,
+      };
+    }
+  } else if (format === 'pdf' && sizeBytes > STATEMENT_MAX_PDF_BYTES) {
+    return {
+      valid: false,
+      reason: 'PDF exceeds 25 MB limit. Split into monthly statements or export CSV.',
+    };
+  } else if ((format === 'csv' || format === 'txt') && sizeBytes > STATEMENT_MAX_TEXT_BYTES) {
+    return {
+      valid: false,
+      reason: 'Text/CSV statement exceeds 10 MB limit.',
+    };
+  }
+  return { valid: true };
+}
+
+export function validateImageFileSignature(
+  bytes: Uint8Array,
+  expectedFormat?: 'png' | 'jpeg'
+): { valid: boolean; detectedFormat?: 'png' | 'jpeg'; reason?: string } {
+  if (!bytes || bytes.length < 64) {
+    return {
+      valid: false,
+      reason: 'Image file is truncated or corrupted (fewer than 64 bytes).',
+    };
+  }
+
+  const isPng =
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a;
+
+  const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+  if (!isPng && !isJpeg) {
+    return {
+      valid: false,
+      reason:
+        'Unsupported or spoofed image header. The file contents do not match a valid PNG or JPG/JPEG image.',
+    };
+  }
+
+  if (isPng) {
+    // Check IHDR chunk signature and positive dimensions
+    const hasIhdr =
+      bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
+    if (!hasIhdr) {
+      return {
+        valid: false,
+        reason: 'Corrupted PNG image: missing IHDR image header chunk.',
+      };
+    }
+    const width = ((bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19]) >>> 0;
+    const height = ((bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23]) >>> 0;
+    if (width === 0 || height === 0 || width > 20000 || height > 20000) {
+      return {
+        valid: false,
+        reason: 'Corrupted PNG image: invalid image dimensions.',
+      };
+    }
+  }
+
+  const detectedFormat: 'png' | 'jpeg' = isPng ? 'png' : 'jpeg';
+  if (expectedFormat && detectedFormat !== expectedFormat) {
+    return {
+      valid: false,
+      detectedFormat,
+      reason: `File extension/type expects ${expectedFormat.toUpperCase()}, but actual file signature is ${detectedFormat.toUpperCase()}.`,
+    };
+  }
+
+  return { valid: true, detectedFormat };
 }
 
 const MONTH_MAP: Record<string, string> = {
@@ -129,19 +278,43 @@ export function classifyMerchantDeterministic(
     if (/dividend|interest|mutual\s*fund|zerodha|groww|sip\s*redeem/i.test(lower)) {
       return { category: 'Investments', confidence: 93, isRecurring: false };
     }
-    return { category: 'Salary', confidence: 84, isRecurring: false };
+    if (/freelance|consulting|invoice|payout|client|royalty|commission/i.test(lower)) {
+      return { category: 'Income', confidence: 90, isRecurring: false };
+    }
+    return { category: 'Income', confidence: 84, isRecurring: false };
   }
 
+  if (/neft|imps|rtgs|bank\s*transfer|self\s*transfer|upi\s*transfer|wallet\s*load/i.test(lower)) {
+    return { category: 'Transfers', confidence: 88, isRecurring: false };
+  }
   if (/swiggy|zomato|ubereats|doordash|starbucks|blue tokai|cafe|coffee|bakery|restaurant|dining|blinkit|zepto|instamart|bigbasket|grocer|mcdonald|kfc|domino/i.test(lower)) {
     return { category: 'Food & Dining', confidence: 95, isRecurring: false };
   }
-  if (/rent|landlord|apartment|housing|electricity|bescom|water\s*bill|broadband|airtel|jiofiber|act\s*fibernet|gas\s*bill|emi|loan|mortgage|insurance|maintenance/i.test(lower)) {
-    return { category: 'Rent & Bills', confidence: 96, isRecurring: true };
+  if (/rent|landlord|apartment|housing|mortgage|society\s*maint/i.test(lower)) {
+    return { category: 'Housing', confidence: 95, isRecurring: true };
+  }
+  if (/electricity|bescom|water\s*bill|broadband|airtel|jiofiber|act\s*fibernet|gas\s*bill|mobile\s*recharge|postpaid/i.test(lower)) {
+    return { category: 'Utilities', confidence: 95, isRecurring: true };
+  }
+  if (/emi|loan|insurance|premium|credit\s*card\s*bill/i.test(lower)) {
+    return { category: 'Rent & Bills', confidence: 94, isRecurring: true };
   }
   if (/netflix|spotify|adobe|youtube\s*premium|icloud|amazon\s*prime|hotstar|apple\s*one|chatgpt|notion|figma|gym|membership/i.test(lower)) {
     return { category: 'Subscriptions', confidence: 97, isRecurring: true };
   }
-  if (/uber|ola|rapido|indigo|air\s*india|vistara|irctc|metro|petrol|diesel|shell|hpcl|bpcl|fastag|flight|hotel|makemytrip|airbnb/i.test(lower)) {
+  if (/hospital|clinic|pharmacy|apollo|1mg|pharmeasy|medplus|dental|doctor|diagnostic|lab/i.test(lower)) {
+    return { category: 'Healthcare', confidence: 93, isRecurring: false };
+  }
+  if (/tuition|university|college|school|coursera|udemy|edx|book|exam\s*fee|academy/i.test(lower)) {
+    return { category: 'Education', confidence: 92, isRecurring: false };
+  }
+  if (/pvr|inox|bookmyshow|cinema|movie|concert|steam|playstation|gaming|club/i.test(lower)) {
+    return { category: 'Entertainment', confidence: 92, isRecurring: false };
+  }
+  if (/uber|ola|rapido|metro|petrol|diesel|shell|hpcl|bpcl|fastag|fuel|bus|parking|toll/i.test(lower)) {
+    return { category: 'Transportation', confidence: 93, isRecurring: false };
+  }
+  if (/indigo|air\s*india|vistara|irctc|flight|hotel|makemytrip|airbnb|yatra|goibibo/i.test(lower)) {
     return { category: 'Travel', confidence: 94, isRecurring: false };
   }
   if (/amazon|flipkart|myntra|ajio|nykaa|decathlon|ikea|croma|apple\s*store|mall|retail|zara|uniqlo/i.test(lower)) {
@@ -467,4 +640,324 @@ export function validateParsedRow(row: ParsedStatementRow): string | null {
   if (row.type !== 'income' && row.type !== 'expense') return 'Invalid transaction type';
   if (!TRANSACTION_CATEGORIES.includes(row.category)) return 'Invalid category';
   return null;
+}
+
+export function extractStatementSummaryMetadata(rawText: string): StatementSummaryMetadata {
+  const metadata: StatementSummaryMetadata = {};
+  const openingMatch = rawText.match(/(?:opening\s*balance|b\/f|balance\s*brought\s*forward)[:\s₹$€£]*([\d,]+\.\d{1,2}|[\d,]+)/i);
+  if (openingMatch?.[1]) {
+    const val = cleanNumericAmount(openingMatch[1]);
+    if (Number.isFinite(val)) metadata.openingBalance = val;
+  }
+  const closingMatch = rawText.match(/(?:closing\s*balance|c\/f|ending\s*balance|available\s*balance)[:\s₹$€£]*([\d,]+\.\d{1,2}|[\d,]+)/i);
+  if (closingMatch?.[1]) {
+    const val = cleanNumericAmount(closingMatch[1]);
+    if (Number.isFinite(val)) metadata.closingBalance = val;
+  }
+  const creditsMatch = rawText.match(/(?:total\s*credits?|total\s*deposits?)[:\s₹$€£]*([\d,]+\.\d{1,2}|[\d,]+)/i);
+  if (creditsMatch?.[1]) {
+    const val = cleanNumericAmount(creditsMatch[1]);
+    if (Number.isFinite(val)) metadata.totalCredits = val;
+  }
+  const debitsMatch = rawText.match(/(?:total\s*debits?|total\s*withdrawals?)[:\s₹$€£]*([\d,]+\.\d{1,2}|[\d,]+)/i);
+  if (debitsMatch?.[1]) {
+    const val = cleanNumericAmount(debitsMatch[1]);
+    if (Number.isFinite(val)) metadata.totalDebits = val;
+  }
+  const periodMatch = rawText.match(/(?:statement\s*period|from)[:\s]+(\d{1,2}[/-][A-Za-z0-9]{2,9}[/-]\d{2,4})\s+(?:to|-)\s+(\d{1,2}[/-][A-Za-z0-9]{2,9}[/-]\d{2,4})/i);
+  if (periodMatch?.[1] && periodMatch?.[2]) {
+    const d1 = normalizeDateString(periodMatch[1]);
+    const d2 = normalizeDateString(periodMatch[2]);
+    if (d1 && d2) metadata.statementPeriod = `${d1} to ${d2}`;
+  }
+  return metadata;
+}
+
+/**
+ * Deterministic tabular/line parser for text extracted from PDF bank statements or plain-text ledgers.
+ */
+export function analyzeBankTextDocument(
+  rawText: string,
+  learnedRules: Array<Pick<CategoryRule, 'merchantPattern' | 'category'>>
+): StatementDocumentAnalysis {
+  const clean = rawText.trim();
+  const metadata = extractStatementSummaryMetadata(clean);
+  if (!clean || clean.length < 20) {
+    return {
+      isFinancialDocument: false,
+      rejectionReason: 'Extracted text was empty or too short to contain bank statement rows.',
+      rows: [],
+      metadata,
+    };
+  }
+
+  const lines = clean.split(/\r?\n+/).map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length >= 12);
+  const rows: ParsedStatementRow[] = [];
+
+  // Match lines starting with a date and containing at least one monetary amount
+  const leadingDateRegex = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-\s/][A-Za-z]{3,9}[-\s/,]*\d{2,4}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s+(.+)$/;
+
+  for (const line of lines) {
+    if (/(opening\s*balance|closing\s*balance|brought\s*forward|carried\s*forward|page\s+\d+\s+of\s+\d+)/i.test(line)) {
+      continue;
+    }
+    const m = line.match(leadingDateRegex);
+    if (!m) continue;
+
+    const isoDate = normalizeDateString(m[1]);
+    if (!isoDate) continue;
+
+    let body = m[2].trim();
+    // Extract trailing amounts (commonly [Transaction Amount] [Running Balance] or [Debit] [Credit] [Balance])
+    const amtMatches = [...body.matchAll(/([+-]?(?:[₹$€£]|INR|Rs\.?)?\s*[\d,]+\.\d{2}(?:\s*(?:CR|DR))?)/gi)];
+    if (amtMatches.length === 0) continue;
+
+    // Pick transaction amount: if 2+ decimal amounts at end (amount + running balance), first of last pair is txn amount
+    const candidateMatch = amtMatches.length >= 2 ? amtMatches[amtMatches.length - 2] : amtMatches[amtMatches.length - 1];
+    const amtStr = candidateMatch[1];
+    const amount = Math.abs(cleanNumericAmount(amtStr));
+    if (amount <= 0 || !Number.isFinite(amount)) continue;
+
+    const isCredit =
+      /\bcr\b|\+\s*[\d,]|credit|credited|salary|deposit|refund|dividend|interest/i.test(amtStr + ' ' + body) &&
+      !/\bdr\b|debit|debited|withdrawn/i.test(amtStr);
+    const txType: 'income' | 'expense' = isCredit ? 'income' : 'expense';
+
+    // Strip numeric amount columns from the end to isolate merchant description
+    const firstAmtIdx = amtMatches[0].index ?? body.length;
+    let merchantRaw = body.slice(0, firstAmtIdx).replace(/\b(?:CR|DR)\b/gi, '').trim();
+    if (!merchantRaw || merchantRaw.length < 2) {
+      merchantRaw = body.replace(amtStr, '').trim().slice(0, 80);
+    }
+
+    const refMatch = line.match(/(?:ref(?:\s*no\.?|\s*#|:)?|utr(?:\s*no\.?|:)?|upi\/)([A-Za-z0-9_-]{5,32})/i);
+    const reference = refMatch?.[1]?.trim();
+
+    const merchant = (merchantRaw || 'Bank Statement Entry').slice(0, 120);
+    const classified = classifyMerchantDeterministic(merchant, txType, learnedRules);
+
+    rows.push({
+      merchant,
+      date: isoDate,
+      amount: Number(amount.toFixed(2)),
+      type: txType,
+      category: classified.category,
+      confidence: Math.max(82, classified.confidence - 4),
+      isRecurring: classified.isRecurring,
+      notes: 'Extracted from PDF text statement',
+      ...(reference ? { reference } : {}),
+    });
+  }
+
+  if (rows.length === 0) {
+    return {
+      isFinancialDocument: false,
+      rejectionReason: 'Could not deterministically match ledger rows in the extracted text.',
+      rows: [],
+      metadata,
+    };
+  }
+
+  return {
+    isFinancialDocument: true,
+    rows,
+    metadata,
+  };
+}
+
+export interface RawOcrStatementRow {
+  merchant?: unknown;
+  date?: unknown;
+  debit?: unknown;
+  credit?: unknown;
+  amount?: unknown;
+  type?: unknown;
+  category?: unknown;
+  confidence?: unknown;
+  isRecurring?: unknown;
+  reference?: unknown;
+  availableBalance?: unknown;
+  uncertainFields?: unknown;
+  uncertainNote?: unknown;
+  notes?: unknown;
+}
+
+export interface RawOcrStatementPayload {
+  isFinancialDocument?: unknown;
+  isImageOnlyOrUnreadable?: unknown;
+  rejectionReason?: unknown;
+  transactions?: RawOcrStatementRow[];
+  metadata?: {
+    openingBalance?: unknown;
+    closingBalance?: unknown;
+    availableBalance?: unknown;
+    totalCredits?: unknown;
+    totalDebits?: unknown;
+    statementPeriod?: unknown;
+    imageQuality?: unknown;
+    imageQualityNote?: unknown;
+  };
+}
+
+export function normalizeOcrStatementResponse(
+  payload: RawOcrStatementPayload,
+  learnedRules: Array<Pick<CategoryRule, 'merchantPattern' | 'category'>>
+): StatementDocumentAnalysis {
+  const rawMeta = payload.metadata;
+  const parseOptNum = (v: unknown): number | undefined => {
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return Number(v.toFixed(2));
+    if (typeof v === 'string' && v.trim().length > 0) {
+      const cleaned = cleanNumericAmount(v);
+      if (Number.isFinite(cleaned) && cleaned >= 0) return Number(cleaned.toFixed(2));
+    }
+    return undefined;
+  };
+
+  const imageQualityRaw = typeof rawMeta?.imageQuality === 'string' ? rawMeta.imageQuality : undefined;
+  const imageQuality: StatementSummaryMetadata['imageQuality'] =
+    imageQualityRaw === 'clear' || imageQualityRaw === 'fair' || imageQualityRaw === 'poor_blurry'
+      ? imageQualityRaw
+      : undefined;
+
+  const metadata: StatementSummaryMetadata | undefined = rawMeta
+    ? {
+        ...(parseOptNum(rawMeta.openingBalance) !== undefined
+          ? { openingBalance: parseOptNum(rawMeta.openingBalance) }
+          : {}),
+        ...(parseOptNum(rawMeta.closingBalance) !== undefined
+          ? { closingBalance: parseOptNum(rawMeta.closingBalance) }
+          : {}),
+        ...(parseOptNum(rawMeta.availableBalance) !== undefined
+          ? { availableBalance: parseOptNum(rawMeta.availableBalance) }
+          : {}),
+        ...(parseOptNum(rawMeta.totalCredits) !== undefined
+          ? { totalCredits: parseOptNum(rawMeta.totalCredits) }
+          : {}),
+        ...(parseOptNum(rawMeta.totalDebits) !== undefined
+          ? { totalDebits: parseOptNum(rawMeta.totalDebits) }
+          : {}),
+        ...(typeof rawMeta.statementPeriod === 'string' && rawMeta.statementPeriod.trim()
+          ? { statementPeriod: rawMeta.statementPeriod.trim().slice(0, 80) }
+          : {}),
+        ...(imageQuality ? { imageQuality } : {}),
+        ...(typeof rawMeta.imageQualityNote === 'string' && rawMeta.imageQualityNote.trim()
+          ? { imageQualityNote: rawMeta.imageQualityNote.trim().slice(0, 200) }
+          : {}),
+      }
+    : undefined;
+
+  const rawRows = Array.isArray(payload.transactions) ? payload.transactions : [];
+  if (payload.isFinancialDocument === false || rawRows.length === 0) {
+    return {
+      isFinancialDocument: false,
+      rejectionReason:
+        typeof payload.rejectionReason === 'string' && payload.rejectionReason.trim()
+          ? payload.rejectionReason.trim()
+          : payload.isImageOnlyOrUnreadable
+            ? 'Image is too blurry, dark, rotated, or low-quality to read transaction rows reliably.'
+            : 'No valid debit or credit transactions detected in the uploaded image.',
+      rows: [],
+      metadata,
+    };
+  }
+
+  const normalized: ParsedStatementRow[] = [];
+
+  for (const r of rawRows) {
+    if (!r || typeof r !== 'object') continue;
+
+    const rawDateStr = typeof r.date === 'string' ? r.date.trim() : '';
+    const isoDate = rawDateStr ? normalizeDateString(rawDateStr) ?? '' : '';
+
+    const rawMerchant = typeof r.merchant === 'string' ? r.merchant.replace(/\s+/g, ' ').trim() : '';
+    const merchant = rawMerchant.slice(0, 120);
+
+    const debitNum = parseOptNum(r.debit) ?? 0;
+    const creditNum = parseOptNum(r.credit) ?? 0;
+    const rawAmountNum = parseOptNum(r.amount) ?? 0;
+
+    let txType: 'income' | 'expense' = r.type === 'income' ? 'income' : 'expense';
+    let amount = rawAmountNum;
+
+    if (creditNum > 0 && debitNum === 0) {
+      amount = creditNum;
+      txType = 'income';
+    } else if (debitNum > 0 && creditNum === 0) {
+      amount = debitNum;
+      txType = 'expense';
+    }
+
+    // Skip rows that are completely empty with no description and no amount
+    if (!merchant && amount <= 0) continue;
+
+    const ruleMatch = classifyMerchantDeterministic(merchant || 'Bank Entry', txType, learnedRules);
+    const rawCat = typeof r.category === 'string' ? r.category : '';
+    const category: TransactionCategory =
+      ruleMatch.confidence >= 99
+        ? ruleMatch.category
+        : TRANSACTION_CATEGORIES.includes(rawCat as TransactionCategory)
+          ? (rawCat as TransactionCategory)
+          : ruleMatch.category;
+
+    const rawConf = typeof r.confidence === 'number' && Number.isFinite(r.confidence) ? Math.round(r.confidence) : 80;
+    const confidence = Math.min(100, Math.max(20, rawConf));
+
+    const uncertainSet = new Set<string>(
+      Array.isArray(r.uncertainFields)
+        ? r.uncertainFields.map((f) => String(f).trim()).filter(Boolean)
+        : []
+    );
+
+    if (!isoDate) uncertainSet.add('date');
+    if (!merchant) uncertainSet.add('merchant');
+    if (amount <= 0) uncertainSet.add('amount');
+    if (confidence < 80 && uncertainSet.size === 0) {
+      uncertainSet.add('review_low_confidence');
+    }
+
+    const reference =
+      typeof r.reference === 'string' && r.reference.trim() ? r.reference.trim().slice(0, 80) : undefined;
+    const availableBalance = parseOptNum(r.availableBalance);
+    const uncertainNote =
+      typeof r.uncertainNote === 'string' && r.uncertainNote.trim()
+        ? r.uncertainNote.trim().slice(0, 200)
+        : uncertainSet.size > 0
+          ? `Verify ${Array.from(uncertainSet).join(', ')} from statement image before reconciling.`
+          : undefined;
+
+    normalized.push({
+      merchant,
+      date: isoDate,
+      amount: Number(amount.toFixed(2)),
+      type: txType,
+      category,
+      confidence,
+      isRecurring: Boolean(r.isRecurring) || ruleMatch.isRecurring,
+      notes:
+        typeof r.notes === 'string' && r.notes.trim()
+          ? r.notes.trim().slice(0, 300)
+          : 'Extracted via OCR from statement image',
+      ...(reference ? { reference } : {}),
+      ...(debitNum > 0 ? { debit: debitNum } : txType === 'expense' && amount > 0 ? { debit: amount } : {}),
+      ...(creditNum > 0 ? { credit: creditNum } : txType === 'income' && amount > 0 ? { credit: amount } : {}),
+      ...(availableBalance !== undefined ? { availableBalance } : {}),
+      ...(uncertainSet.size > 0 ? { uncertainFields: Array.from(uncertainSet) } : {}),
+      ...(uncertainNote ? { uncertainNote } : {}),
+    });
+  }
+
+  if (normalized.length === 0) {
+    return {
+      isFinancialDocument: false,
+      rejectionReason: 'No valid debit or credit transaction rows could be extracted from the image.',
+      rows: [],
+      metadata,
+    };
+  }
+
+  return {
+    isFinancialDocument: true,
+    rows: normalized,
+    metadata,
+  };
 }

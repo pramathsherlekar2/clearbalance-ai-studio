@@ -21,8 +21,9 @@ import { AppRoute, CurrencyCode, UserProfile } from '../../types/finance';
 import { Button, Card } from '../ui/Primitives';
 
 export function ProfilePage({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
-  const { user, profile, profileHistory, transactions, recurringPayments, goals, model } = useFinance();
+  const { user, profile, profileHistory, transactions, recurringPayments, goals, debts, model } = useFinance();
   const activeCurrency = profile?.currency ?? 'INR';
+  const activeDebtsCount = debts.filter((d) => d.status !== 'paid_off' && d.outstandingBalance > 0).length;
 
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(profile?.currency ?? 'INR');
@@ -348,6 +349,19 @@ export function ProfilePage({ onNavigate }: { onNavigate: (route: AppRoute) => v
             </div>
           </div>
 
+          {/* Debt Planner Sync Hint */}
+          <div className="p-3.5 rounded-xl bg-[#F3EDE0] border border-[#DFD5C3] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-[#4A3424]">
+              <Scale className="w-4 h-4 text-[#5A3E2B] shrink-0" />
+              <span>
+                You currently have <strong className="tabular-nums">{activeDebtsCount}</strong> active loan/card account(s) tracked in Debt Freedom Planner. Saving from Debt Planner automatically syncs your total liabilities here.
+              </span>
+            </div>
+            <Button type="button" variant="secondary" size="sm" onClick={() => onNavigate('debt-planner')}>
+              Open Debt Planner
+            </Button>
+          </div>
+
           {/* Live Health Score Preview Banner */}
           <div className="p-3.5 rounded-xl bg-[#E8EFE1] border border-[#C3D5B1] flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -355,7 +369,7 @@ export function ProfilePage({ onNavigate }: { onNavigate: (route: AppRoute) => v
                 Live Health Score Preview: {draftPreview.healthScore}/100 ({draftPreview.healthStatus})
               </p>
               <p className="text-[11px] text-[#536841] tabular-nums">
-                Savings {draftPreview.healthBreakdown.savingsPts}/30 · Runway {draftPreview.healthBreakdown.runwayPts}/25 · Debt {draftPreview.healthBreakdown.debtPts}/20 · Fixed {draftPreview.healthBreakdown.fixedCostPts}/10 · Goals {draftPreview.healthBreakdown.goalStabilityPts}/15
+                Savings {draftPreview.healthBreakdown.savingsPts}/25 · Runway {draftPreview.healthBreakdown.runwayPts}/20 · Debt {draftPreview.healthBreakdown.debtPts}/20 · Fixed {draftPreview.healthBreakdown.fixedCostPts}/10 · Goals {draftPreview.healthBreakdown.goalStabilityPts}/10 · Stability {draftPreview.healthBreakdown.incomeStabilityPts}/8 · Quality {draftPreview.healthBreakdown.dataQualityPts}/7
               </p>
             </div>
             <div className="text-right">

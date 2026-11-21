@@ -17,15 +17,18 @@ import {
   Home,
   LogOut,
   Menu,
+  PiggyBank,
   Repeat,
   Scale,
   Search,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
   Sprout,
   Target,
   Trash2,
+  TrendingUp,
   UserCheck,
   Users,
   X,
@@ -60,9 +63,13 @@ const ROUTE_TITLES: Record<AppRoute, { title: string; subtitle: string }> = {
     title: 'Category Correction & Learning Loop',
     subtitle: 'Teach ClearBalance your merchant preferences once and apply them automatically.',
   },
-  statements: {
-    title: 'Statements & Import',
-    subtitle: 'Ingest PDF, CSV bank statements, or transaction SMS alerts with duplicate & validation guards.',
+  budgets: {
+    title: 'Smart Budget Planner',
+    subtitle: 'Set monthly overall & category budgets, track real-time spending progress, alerts, and history.',
+  },
+  reconciliation: {
+    title: 'Statement Reconciliation',
+    subtitle: 'Compare bank statements against your ClearBalance ledger to catch missing, duplicate, or mismatched rows.',
   },
   recurring: {
     title: 'Recurring Payments',
@@ -88,6 +95,10 @@ const ROUTE_TITLES: Record<AppRoute, { title: string; subtitle: string }> = {
     title: 'Debt Freedom Planner',
     subtitle: 'Compare Snowball vs Avalanche payoff schedules, simulate extra payments, and track balances.',
   },
+  'irregular-income': {
+    title: 'Irregular Income & Volatility',
+    subtitle: 'Analyze monthly income dispersion, set a safe baseline budget, and size a volatile-earner reserve.',
+  },
   'what-if': {
     title: 'What-If Simulator',
     subtitle: 'Test natural-language spending or income adjustments and compare saved scenarios.',
@@ -99,6 +110,10 @@ const ROUTE_TITLES: Record<AppRoute, { title: string; subtitle: string }> = {
   anomalies: {
     title: 'Financial Anomaly Detection',
     subtitle: 'Surface unusual charges, potential duplicate debits, and category spikes with clear review controls.',
+  },
+  'scam-safety': {
+    title: 'Scam & Phishing Safety',
+    subtitle: 'Inspect suspicious SMS, payment prompts, and URLs lexically without ever opening external links.',
   },
   'data-confidence': {
     title: 'Data Confidence & Accuracy Centre',
@@ -135,16 +150,19 @@ const VALID_ROUTES: AppRoute[] = Object.keys(ROUTE_TITLES) as AppRoute[];
 const SIDEBAR_ITEMS: Array<{ route: AppRoute; label: string; icon: React.ReactNode }> = [
   { route: 'dashboard', label: 'Overview', icon: <Home className="w-4 h-4 shrink-0" /> },
   { route: 'transactions', label: 'Transactions', icon: <CreditCard className="w-4 h-4 shrink-0" /> },
-  { route: 'statements', label: 'Statements & Import', icon: <FileSpreadsheet className="w-4 h-4 shrink-0" /> },
+  { route: 'budgets', label: 'Smart Budget Planner', icon: <PiggyBank className="w-4 h-4 shrink-0" /> },
+  { route: 'reconciliation', label: 'Reconciliation', icon: <Scale className="w-4 h-4 shrink-0" /> },
   { route: 'recurring', label: 'Recurring Payments', icon: <Repeat className="w-4 h-4 shrink-0" /> },
   { route: 'subscriptions', label: 'Subscriptions', icon: <CalendarClock className="w-4 h-4 shrink-0" /> },
   { route: 'calendar', label: 'Smart Calendar', icon: <CalendarDays className="w-4 h-4 shrink-0" /> },
   { route: 'profile', label: 'Financial Profile', icon: <UserCheck className="w-4 h-4 shrink-0" /> },
   { route: 'goals', label: 'Goals', icon: <Target className="w-4 h-4 shrink-0" /> },
   { route: 'debt-planner', label: 'Debt Planner', icon: <Scale className="w-4 h-4 shrink-0" /> },
+  { route: 'irregular-income', label: 'Irregular Income', icon: <TrendingUp className="w-4 h-4 shrink-0" /> },
   { route: 'what-if', label: 'What-If Simulator', icon: <SlidersHorizontal className="w-4 h-4 shrink-0" /> },
   { route: 'life-event', label: 'Life-Event Simulator', icon: <Activity className="w-4 h-4 shrink-0" /> },
   { route: 'anomalies', label: 'Anomaly Detection', icon: <ShieldAlert className="w-4 h-4 shrink-0" /> },
+  { route: 'scam-safety', label: 'Scam Safety', icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
   { route: 'nudges', label: 'Spending Nudges', icon: <Bell className="w-4 h-4 shrink-0" /> },
   { route: 'data-confidence', label: 'Data Confidence', icon: <DatabaseZap className="w-4 h-4 shrink-0" /> },
   { route: 'household', label: 'Shared Household', icon: <Users className="w-4 h-4 shrink-0" /> },
@@ -173,6 +191,8 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [importingSample, setImportingSample] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const firstName = (profile?.displayName || user?.displayName || 'Member').split(' ')[0];
   const activeNudges = nudges.filter((n) => !n.dismissed);
@@ -242,6 +262,24 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
       setAccountMenuOpen(false);
     } finally {
       setImportingSample(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setLogoutError(null);
+    setSigningOut(true);
+    try {
+      await logout();
+      setAccountMenuOpen(false);
+      setNotificationsOpen(false);
+      setMobileMenuOpen(false);
+    } catch (err) {
+      setLogoutError(
+        err instanceof Error ? err.message : 'Unable to sign out right now. Please try again.'
+      );
+    } finally {
+      setSigningOut(false);
     }
   };
 
@@ -379,24 +417,25 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
 
       {/* Main Content Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="relative overflow-hidden px-4 sm:px-7 pt-5 pb-4 flex items-center justify-between gap-4 border-b border-[#E5DCCB]/85 bg-gradient-to-r from-[#F9F5EC] via-[#F4EBD7] to-[#EBE6D1]">
-          {/* Serene Morning Hills & Botanical Horizon Backdrop matching Primary Visual Reference */}
-          <svg
-            viewBox="0 0 1200 120"
-            preserveAspectRatio="none"
-            className="pointer-events-none absolute inset-0 w-full h-full opacity-70"
-            aria-hidden="true"
-          >
-            <circle cx="675" cy="48" r="34" fill="#F2CB88" fillOpacity="0.45" />
-            <circle cx="675" cy="48" r="56" fill="#F2CB88" fillOpacity="0.18" />
-            <path d="M360,120 C520,82 700,88 860,120 Z" fill="#E3DAC2" fillOpacity="0.5" />
-            <path d="M560,120 C760,64 980,74 1200,45 L1200,120 Z" fill="#D5DEC4" fillOpacity="0.48" />
-            <path d="M840,120 C990,82 1100,90 1200,72 L1200,120 Z" fill="#C2CFAF" fillOpacity="0.45" />
-            {/* Tiny architectural silhouette & birds */}
-            <path d="M1115 72 L1145 72 L1140 60 L1120 60 Z M1112 60 L1130 48 L1148 60 Z M1121 72 L1121 88 M1129 72 L1129 88 M1139 72 L1139 88" stroke="#9F8B72" strokeOpacity="0.45" strokeWidth="1.5" fill="none" />
-            <path d="M720 26 Q724 22 728 26 Q732 22 736 26" stroke="#8C775E" strokeOpacity="0.45" strokeWidth="1.3" fill="none" />
-            <path d="M742 36 Q745 33 748 36 Q751 33 754 36" stroke="#8C775E" strokeOpacity="0.4" strokeWidth="1.2" fill="none" />
-          </svg>
+        <header className="relative z-30 overflow-visible px-4 sm:px-7 pt-5 pb-4 flex items-center justify-between gap-4 border-b border-[#E5DCCB]/85 bg-gradient-to-r from-[#F9F5EC] via-[#F4EBD7] to-[#EBE6D1]">
+          {/* Serene Morning Hills & Botanical Horizon Backdrop clipped inside its own layer so header popovers are never clipped */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <svg
+              viewBox="0 0 1200 120"
+              preserveAspectRatio="none"
+              className="w-full h-full opacity-70"
+            >
+              <circle cx="675" cy="48" r="34" fill="#F2CB88" fillOpacity="0.45" />
+              <circle cx="675" cy="48" r="56" fill="#F2CB88" fillOpacity="0.18" />
+              <path d="M360,120 C520,82 700,88 860,120 Z" fill="#E3DAC2" fillOpacity="0.5" />
+              <path d="M560,120 C760,64 980,74 1200,45 L1200,120 Z" fill="#D5DEC4" fillOpacity="0.48" />
+              <path d="M840,120 C990,82 1100,90 1200,72 L1200,120 Z" fill="#C2CFAF" fillOpacity="0.45" />
+              {/* Tiny architectural silhouette & birds */}
+              <path d="M1115 72 L1145 72 L1140 60 L1120 60 Z M1112 60 L1130 48 L1148 60 Z M1121 72 L1121 88 M1129 72 L1129 88 M1139 72 L1139 88" stroke="#9F8B72" strokeOpacity="0.45" strokeWidth="1.5" fill="none" />
+              <path d="M720 26 Q724 22 728 26 Q732 22 736 26" stroke="#8C775E" strokeOpacity="0.45" strokeWidth="1.3" fill="none" />
+              <path d="M742 36 Q745 33 748 36 Q751 33 754 36" stroke="#8C775E" strokeOpacity="0.4" strokeWidth="1.2" fill="none" />
+            </svg>
+          </div>
 
           <div className="relative z-10 flex items-center gap-3 min-w-0">
             <button
@@ -468,10 +507,10 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
               {notificationsOpen && (
                 <>
                   <div
-                    className="fixed inset-0 z-30"
+                    className="fixed inset-0 z-40"
                     onClick={() => setNotificationsOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-[340px] sm:w-[390px] max-w-[92vw] bg-[#FAF6EC] border border-[#D8CCB7] rounded-2xl shadow-2xl z-40 overflow-hidden">
+                  <div className="fixed right-3 top-[72px] sm:absolute sm:right-0 sm:top-full sm:mt-2 w-[340px] sm:w-[390px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5.5rem)] flex flex-col bg-[#FAF6EC] border border-[#D8CCB7] rounded-2xl shadow-2xl z-50 overflow-hidden">
                     <div className="px-4 py-3 border-b border-[#E5DCCB] bg-[#EDE5D6]/70 flex items-center justify-between gap-2">
                       <div>
                         <p className="text-sm font-bold text-[#3B281B]">
@@ -549,7 +588,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
                                 >
                                   <div className="flex items-center gap-1.5">
                                     {isUnread && (
-                                      <span className="w-2 h-2 rounded-full bg-[#D5851F] shrink-0" />
+                                      <span className="w-1.5 h-1.5 rounded-sm bg-[#D5851F] shrink-0" />
                                     )}
                                     {isWarning ? (
                                       <AlertTriangle className="w-3.5 h-3.5 text-[#D5851F] shrink-0" />
@@ -621,7 +660,11 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
             <div className="relative">
               <button
                 type="button"
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Open profile and account menu"
                 onClick={() => {
+                  setLogoutError(null);
                   setAccountMenuOpen((o) => !o);
                   setNotificationsOpen(false);
                 }}
@@ -648,66 +691,102 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
               {accountMenuOpen && (
                 <>
                   <div
-                    className="fixed inset-0 z-30"
+                    className="fixed inset-0 z-40"
                     onClick={() => setAccountMenuOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-60 bg-[#FAF6EC] border border-[#D8CCB7] rounded-2xl shadow-xl py-2 z-40">
-                    <div className="px-4 py-2.5 border-b border-[#E5DCCB]">
+                  <div
+                    role="menu"
+                    aria-label="Profile menu"
+                    className="fixed right-3 top-[72px] sm:absolute sm:right-0 sm:top-full sm:mt-2 w-[272px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5.5rem)] sm:max-h-[min(78vh,460px)] flex flex-col bg-[#FAF6EC] border border-[#D8CCB7] rounded-2xl shadow-2xl z-50 overflow-hidden"
+                  >
+                    {/* User Identity Header */}
+                    <div className="shrink-0 px-4 py-3 border-b border-[#E5DCCB] bg-[#F5EFE3]/60">
                       <p className="text-sm font-semibold text-[#3B281B] truncate">
                         {profile?.displayName || firstName}
                       </p>
                       <p className="text-xs text-[#7D6857] truncate">{user?.email}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('financial-twin')}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
-                    >
-                      <Sprout className="w-4 h-4 text-[#6E8F53]" />
-                      <span>Living Financial Twin</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('data-confidence')}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
-                    >
-                      <DatabaseZap className="w-4 h-4 text-[#D5851F]" />
-                      <span>Data Confidence Centre</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('profile')}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
-                    >
-                      <UserCheck className="w-4 h-4 text-[#5A3E2B]" />
-                      <span>Financial Profile</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('settings')}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
-                    >
-                      <Settings className="w-4 h-4 text-[#5A3E2B]" />
-                      <span>Settings</span>
-                    </button>
-                    <div className="my-1 border-t border-[#E5DCCB]" />
-                    <button
-                      type="button"
-                      onClick={handleLoadSample}
-                      disabled={importingSample}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#6E8F53] hover:bg-[#EFE7D8] text-left cursor-pointer"
-                    >
-                      <Sprout className="w-3.5 h-3.5" />
-                      <span>{importingSample ? 'Importing sample...' : 'Import Sample Test Dataset'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={logout}
-                      className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#A33D2C] hover:bg-[#F7E6E2] text-left cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
-                    </button>
+
+                    {/* Scrollable Menu Items Container */}
+                    <div className="flex-1 min-h-0 overflow-y-auto py-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNav('profile')}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
+                      >
+                        <UserCheck className="w-4 h-4 text-[#5A3E2B] shrink-0" />
+                        <span>Profile</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNav('settings')}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
+                      >
+                        <Settings className="w-4 h-4 text-[#5A3E2B] shrink-0" />
+                        <span>Account Settings</span>
+                      </button>
+
+                      <div className="my-1.5 border-t border-[#E5DCCB]" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNav('budgets')}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
+                      >
+                        <PiggyBank className="w-4 h-4 text-[#6E8F53] shrink-0" />
+                        <span>Smart Budget Planner</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNav('financial-twin')}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
+                      >
+                        <Sprout className="w-4 h-4 text-[#6E8F53] shrink-0" />
+                        <span>Living Financial Twin</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNav('data-confidence')}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-[#3B281B] hover:bg-[#EFE7D8] text-left cursor-pointer"
+                      >
+                        <DatabaseZap className="w-4 h-4 text-[#D5851F] shrink-0" />
+                        <span>Data Confidence Centre</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleLoadSample}
+                        disabled={importingSample}
+                        className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#5A7B41] hover:bg-[#EFE7D8] text-left cursor-pointer disabled:opacity-60"
+                      >
+                        <Sprout className="w-3.5 h-3.5 shrink-0" />
+                        <span>{importingSample ? 'Importing sample...' : 'Import Sample Test Dataset'}</span>
+                      </button>
+                    </div>
+
+                    {/* Pinned Sign Out Footer — always visible and accessible within viewport */}
+                    <div className="shrink-0 border-t border-[#E5DCCB] bg-[#F5EFE3]/85 p-1.5">
+                      {logoutError && (
+                        <p className="px-2.5 py-1.5 mb-1 rounded-lg bg-[#F9E4DF] border border-[#D99B8C] text-[11px] font-medium text-[#7D2B1D]">
+                          {logoutError}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        disabled={signingOut}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-[#A33D2C] hover:bg-[#F7E6E2] text-left cursor-pointer disabled:opacity-60 transition-colors"
+                      >
+                        <LogOut className="w-4 h-4 shrink-0" />
+                        <span>{signingOut ? 'Signing out...' : 'Sign Out'}</span>
+                      </button>
+                    </div>
                   </div>
                 </>
               )}

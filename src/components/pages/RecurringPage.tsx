@@ -6,8 +6,21 @@ import {
   deleteRecurringPayment,
 } from '../../lib/firestoreService';
 import { formatCurrency, formatDisplayDate } from '../../lib/formatters';
+import { normalizeMerchantSignature } from '../../lib/statementParser';
 import { AppRoute, RecurringPayment } from '../../types/finance';
 import { Button, Card, EmptyState, Modal, SummaryStatCard } from '../ui/Primitives';
+
+function matchRecurringTransactions(name: string, transactions: ReturnType<typeof useFinance>['transactions']) {
+  const norm = normalizeMerchantSignature(name);
+  const tokens = norm.split(' ').filter((t) => t.length >= 3);
+  if (tokens.length === 0) return [];
+  return transactions.filter((tx) => {
+    const txNorm = normalizeMerchantSignature(tx.merchant);
+    if (txNorm.includes(norm) || norm.includes(txNorm)) return true;
+    const matchedTokens = tokens.filter((tok) => txNorm.includes(tok));
+    return matchedTokens.length >= Math.min(2, tokens.length);
+  });
+}
 
 export function RecurringPage({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
   const { user, profile, recurringPayments, transactions, model } = useFinance();
@@ -72,9 +85,7 @@ export function RecurringPage({ onNavigate }: { onNavigate: (route: AppRoute) =>
   };
 
   const matchingHistory = selectedHistoryItem
-    ? transactions.filter((t) =>
-        t.merchant.toLowerCase().includes(selectedHistoryItem.name.split(' ')[0].toLowerCase())
-      )
+    ? matchRecurringTransactions(selectedHistoryItem.name, transactions)
     : [];
 
   return (
@@ -198,9 +209,19 @@ export function RecurringPage({ onNavigate }: { onNavigate: (route: AppRoute) =>
                       )}
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-bold text-[#3B281B]">{item.name}</p>
                         <span className="text-xs font-medium text-[#7D6857]">· {item.frequency}</span>
+                        {(() => {
+                          const matchesCount = matchRecurringTransactions(item.name, transactions).length;
+                          const confidenceLabel =
+                            matchesCount >= 2 ? `High Confidence (${matchesCount} tx)` : matchesCount === 1 ? 'Verified (1 tx)' : 'Scheduled';
+                          return (
+                            <span className="px-2 py-0.5 rounded-md bg-[#EAE0CE] text-[10px] font-semibold text-[#5A3E2B]">
+                              {confidenceLabel}
+                            </span>
+                          );
+                        })()}
                         {item.priceIncreased && delta > 0 && (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#B4532A]">
                             <TrendingUp className="w-3 h-3" />+{formatCurrency(delta, currency)} increase

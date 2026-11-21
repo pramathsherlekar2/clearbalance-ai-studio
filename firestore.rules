@@ -43,10 +43,18 @@ service cloud.firestore {
         && cat in [
           'Food & Dining',
           'Rent & Bills',
+          'Housing',
+          'Utilities',
+          'Transportation',
+          'Healthcare',
+          'Education',
+          'Entertainment',
           'Shopping',
           'Travel',
           'Subscriptions',
+          'Transfers',
           'Salary',
+          'Income',
           'Investments',
           'Other'
         ];
@@ -115,7 +123,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId', 'merchant', 'amount', 'type', 'category',
           'date', 'confidence', 'source', 'notes', 'reference', 'isRecurring',
-          'createdAt', 'updatedAt'
+          'excludeFromIncome', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId == userId && isValidId(data.userId)
         && data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120
@@ -128,6 +136,7 @@ service cloud.firestore {
         && data.notes is string && data.notes.size() <= 300
         && (!('reference' in data) || (data.reference is string && data.reference.size() <= 80))
         && data.isRecurring is bool
+        && (!('excludeFromIncome' in data) || data.excludeFromIncome is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -366,6 +375,74 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidReconciliationLog(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'fileName', 'statementPeriod', 'openingBalance', 'closingBalance',
+          'matchedCount', 'missingCount', 'duplicateCount', 'discrepancyCount',
+          'summaryNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'fileName', 'statementPeriod', 'openingBalance', 'closingBalance',
+          'matchedCount', 'missingCount', 'duplicateCount', 'discrepancyCount',
+          'summaryNote', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140
+        && data.statementPeriod is string && data.statementPeriod.size() <= 60
+        && data.openingBalance is number && data.openingBalance >= -1000000000 && data.openingBalance <= 1000000000
+        && data.closingBalance is number && data.closingBalance >= -1000000000 && data.closingBalance <= 1000000000
+        && data.matchedCount is number && data.matchedCount >= 0 && data.matchedCount <= 100000
+        && data.missingCount is number && data.missingCount >= 0 && data.missingCount <= 100000
+        && data.duplicateCount is number && data.duplicateCount >= 0 && data.duplicateCount <= 100000
+        && data.discrepancyCount is number && data.discrepancyCount >= 0 && data.discrepancyCount <= 100000
+        && data.summaryNote is string && data.summaryNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScamCheckRecord(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'inputSnippet', 'riskLevel', 'confidence',
+          'explanation', 'indicatorsSummary', 'analysisSource', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'inputSnippet', 'riskLevel', 'confidence',
+          'explanation', 'indicatorsSummary', 'analysisSource', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.inputSnippet is string && data.inputSnippet.size() >= 1 && data.inputSnippet.size() <= 400
+        && data.riskLevel is string && data.riskLevel.size() <= 16 && data.riskLevel in ['Low', 'Medium', 'High', 'Critical']
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+        && data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 500
+        && data.indicatorsSummary is string && data.indicatorsSummary.size() <= 400
+        && data.analysisSource is string && data.analysisSource.size() <= 16 && data.analysisSource in ['ai', 'local']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyBudget(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'period', 'overallLimit', 'categoryLimits',
+          'carryForwardEnabled', 'carryForwardAmount', 'triggeredAlerts',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'period', 'overallLimit', 'categoryLimits',
+          'carryForwardEnabled', 'carryForwardAmount', 'triggeredAlerts',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.period is string && data.period.size() == 7 && data.period.matches('^\\d{4}-\\d{2}$')
+        && data.overallLimit is number && data.overallLimit > 0 && data.overallLimit <= 1000000000
+        && data.categoryLimits is map && data.categoryLimits.size() <= 16
+        && data.carryForwardEnabled is bool
+        && data.carryForwardAmount is number && data.carryForwardAmount >= 0 && data.carryForwardAmount <= 1000000000
+        && data.triggeredAlerts is list && data.triggeredAlerts.size() <= 100
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidHousehold(data) {
       return data.keys().hasAll([
           'name', 'ownerId', 'currency', 'monthlyBudget',
@@ -517,7 +594,9 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['category', 'confidence', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'type', 'category', 'date', 'notes', 'reference', 'isRecurring', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['excludeFromIncome', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'type', 'category', 'date', 'notes', 'reference', 'isRecurring', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'type', 'category', 'date', 'notes', 'reference', 'isRecurring', 'excludeFromIncome', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(transactionId) && isVerifiedOwner(userId);
       }
@@ -751,6 +830,56 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && parentUserExists(userId);
         allow delete: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
+      }
+
+      // Subcollection 13: Statement Reconciliation Audit Logs
+      match /reconciliationLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(logId)
+          && isVerifiedOwner(userId)
+          && isValidReconciliationLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow delete: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
+      }
+
+      // Subcollection 14: Scam & Phishing Safety Checks
+      match /scamChecks/{checkId} {
+        allow get: if isValidId(userId) && isValidId(checkId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(checkId)
+          && isVerifiedOwner(userId)
+          && isValidScamCheckRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow delete: if isValidId(userId) && isValidId(checkId) && isVerifiedOwner(userId);
+      }
+
+      // Subcollection 15: Smart Monthly Budgets
+      match /budgets/{budgetId} {
+        allow get: if isValidId(userId) && isValidId(budgetId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(budgetId)
+          && isVerifiedOwner(userId)
+          && isValidMonthlyBudget(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isValidId(userId) && isValidId(budgetId)
+          && isVerifiedOwner(userId)
+          && isValidMonthlyBudget(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().period == existing().period
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'overallLimit', 'categoryLimits', 'carryForwardEnabled',
+            'carryForwardAmount', 'triggeredAlerts', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(budgetId) && isVerifiedOwner(userId);
       }
     }
 

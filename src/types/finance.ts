@@ -3,20 +3,36 @@ export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
 export type TransactionCategory =
   | 'Food & Dining'
   | 'Rent & Bills'
+  | 'Housing'
+  | 'Utilities'
+  | 'Transportation'
+  | 'Healthcare'
+  | 'Education'
+  | 'Entertainment'
   | 'Shopping'
   | 'Travel'
   | 'Subscriptions'
+  | 'Transfers'
   | 'Salary'
+  | 'Income'
   | 'Investments'
   | 'Other';
 
 export const TRANSACTION_CATEGORIES: TransactionCategory[] = [
   'Food & Dining',
   'Rent & Bills',
+  'Housing',
+  'Utilities',
+  'Transportation',
+  'Healthcare',
+  'Education',
+  'Entertainment',
   'Shopping',
   'Travel',
   'Subscriptions',
+  'Transfers',
   'Salary',
+  'Income',
   'Investments',
   'Other',
 ];
@@ -24,6 +40,12 @@ export const TRANSACTION_CATEGORIES: TransactionCategory[] = [
 export const EXPENSE_CATEGORIES: TransactionCategory[] = [
   'Food & Dining',
   'Rent & Bills',
+  'Housing',
+  'Utilities',
+  'Transportation',
+  'Healthcare',
+  'Education',
+  'Entertainment',
   'Shopping',
   'Travel',
   'Subscriptions',
@@ -60,6 +82,7 @@ export interface Transaction {
   notes: string;
   reference?: string;
   isRecurring: boolean;
+  excludeFromIncome?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -314,21 +337,66 @@ export interface HouseholdGoal {
   updatedAt?: unknown;
 }
 
+export interface ReconciliationLog {
+  id: string;
+  userId: string;
+  fileName: string;
+  statementPeriod: string;
+  openingBalance: number;
+  closingBalance: number;
+  matchedCount: number;
+  missingCount: number;
+  duplicateCount: number;
+  discrepancyCount: number;
+  summaryNote: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ScamCheckRecord {
+  id: string;
+  userId: string;
+  inputSnippet: string;
+  riskLevel: 'Low' | 'Medium' | 'High' | 'Critical';
+  confidence: number;
+  explanation: string;
+  indicatorsSummary: string;
+  analysisSource: 'ai' | 'local';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MonthlyBudget {
+  id: string; // deterministic: budget_YYYY_MM
+  userId: string;
+  period: string; // YYYY-MM
+  overallLimit: number;
+  categoryLimits: Partial<Record<TransactionCategory, number>>;
+  carryForwardEnabled: boolean;
+  carryForwardAmount: number;
+  triggeredAlerts: string[];
+  notes: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'transactions'
   | 'category-learning'
-  | 'statements'
+  | 'budgets'
+  | 'reconciliation'
   | 'recurring'
   | 'subscriptions'
   | 'calendar'
   | 'profile'
   | 'goals'
   | 'debt-planner'
+  | 'irregular-income'
   | 'what-if'
-  | 'purchase-checker'
   | 'life-event'
   | 'anomalies'
+  | 'scam-safety'
   | 'data-confidence'
   | 'household'
   | 'reports'

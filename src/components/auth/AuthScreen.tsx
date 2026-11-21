@@ -4,6 +4,42 @@ import { useFinance } from '../../context/FinanceContext';
 import { Logo } from '../ui/Logo';
 import { Button } from '../ui/Primitives';
 
+function extractAuthErrorCode(err: unknown): string | null {
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  if (err instanceof Error) {
+    const match = err.message.match(/\((auth\/[a-z0-9-]+)\)/i);
+    if (match) return match[1].toLowerCase();
+  }
+  return null;
+}
+
+function formatFirebaseAuthError(err: unknown): string {
+  const code = extractAuthErrorCode(err);
+  const currentHost = typeof window !== 'undefined' && window.location.host ? window.location.host : 'this hostname';
+
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      return `Sign-in is not authorized for ${currentHost}. Add "${currentHost}" in Firebase Console → Authentication → Settings → Authorized domains, then retry.`;
+    case 'auth/popup-blocked':
+      return 'The Google sign-in popup was blocked by your browser or preview frame. Allow popups for this site and click Continue with Google again.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'The Google sign-in popup was closed before sign-in finished. Click Continue with Google to try again.';
+    case 'auth/network-request-failed':
+      return 'Network connection to Google Authentication failed. Check your connection or temporarily disable strict content/ad blockers and retry.';
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is currently disabled for this project. Enable the Google provider in Firebase Authentication settings.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Please contact your workspace administrator.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account with this email already exists using a different sign-in provider.';
+    default:
+      return 'Google sign-in could not be completed. Please try again.';
+  }
+}
+
 export function LoadingScreen() {
   return (
     <div className="min-h-screen bg-[#F7F3EA] flex flex-col items-center justify-center p-6">
@@ -27,8 +63,7 @@ export function AuthScreen() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in was cancelled or failed.';
-      setError(msg);
+      setError(formatFirebaseAuthError(err));
     } finally {
       setBusy(false);
     }
@@ -36,8 +71,8 @@ export function AuthScreen() {
 
   return (
     <div className="min-h-screen bg-[#F7F3EA] flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
+      <div className="w-full max-w-md space-y-4">
+        <div className="mb-2 text-center">
           <Logo variant="auth" />
           <p className="mt-3 text-sm font-serif italic text-[#6B5342]">
             Understand Your Money. Grow Your Future.
@@ -86,7 +121,10 @@ export function AuthScreen() {
           </p>
 
           {(error || connectionError) && (
-            <div className="mt-4 p-3 rounded-xl bg-[#F9E4DF] border border-[#D99B8C] text-xs text-[#7D2B1D]">
+            <div
+              role="alert"
+              className="mt-4 p-3 rounded-xl bg-[#F9E4DF] border border-[#D99B8C] text-xs text-[#7D2B1D] leading-relaxed"
+            >
               {error || connectionError}
             </div>
           )}

@@ -16,14 +16,17 @@ import { DebtPlannerPage } from './components/pages/DebtPlannerPage';
 import { FinancialTwinPage } from './components/pages/FinancialTwinPage';
 import { GoalsPage } from './components/pages/GoalsPage';
 import { HouseholdPage } from './components/pages/HouseholdPage';
+import { IrregularIncomePage } from './components/pages/IrregularIncomePage';
 import { LearnPage } from './components/pages/LearnPage';
 import { LifeEventPage } from './components/pages/LifeEventPage';
 import { NudgesPage } from './components/pages/NudgesPage';
 import { ProfilePage } from './components/pages/ProfilePage';
+import { ReconciliationPage } from './components/pages/ReconciliationPage';
 import { RecurringPage } from './components/pages/RecurringPage';
 import { ReportsPage } from './components/pages/ReportsPage';
+import { ScamSafetyPage } from './components/pages/ScamSafetyPage';
 import { SettingsPage } from './components/pages/SettingsPage';
-import { StatementsPage } from './components/pages/StatementsPage';
+import { SmartBudgetPlannerPage } from './components/pages/SmartBudgetPlannerPage';
 import { SubscriptionsPage } from './components/pages/SubscriptionsPage';
 import { TransactionsPage } from './components/pages/TransactionsPage';
 import { WhatIfPage } from './components/pages/WhatIfPage';
@@ -34,16 +37,19 @@ const VALID_ROUTES: AppRoute[] = [
   'dashboard',
   'transactions',
   'category-learning',
-  'statements',
+  'budgets',
+  'reconciliation',
   'recurring',
   'subscriptions',
   'calendar',
   'profile',
   'goals',
   'debt-planner',
+  'irregular-income',
   'what-if',
   'life-event',
   'anomalies',
+  'scam-safety',
   'data-confidence',
   'household',
   'reports',
@@ -69,6 +75,17 @@ function ClearBalanceApp() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  useEffect(() => {
+    if (authReady && !user) {
+      setRoute('dashboard');
+      setTxCategoryFilter('All');
+      setCorrectionTx(null);
+      if (window.location.hash) {
+        window.location.hash = '';
+      }
+    }
+  }, [authReady, user]);
 
   const handleNavigate = (nextRoute: AppRoute, filterCategory?: TransactionCategory) => {
     if (filterCategory) {
@@ -104,16 +121,19 @@ function ClearBalanceApp() {
       {route === 'category-learning' && (
         <CategoryLearningPage preselectedTransaction={correctionTx} />
       )}
-      {route === 'statements' && <StatementsPage />}
+      {route === 'budgets' && <SmartBudgetPlannerPage onNavigate={handleNavigate} />}
+      {route === 'reconciliation' && <ReconciliationPage />}
       {route === 'recurring' && <RecurringPage onNavigate={(r) => handleNavigate(r)} />}
       {route === 'subscriptions' && <SubscriptionsPage />}
       {route === 'calendar' && <CalendarPage />}
       {route === 'profile' && <ProfilePage onNavigate={(r) => handleNavigate(r)} />}
       {route === 'goals' && <GoalsPage />}
       {route === 'debt-planner' && <DebtPlannerPage onNavigate={(r) => handleNavigate(r)} />}
+      {route === 'irregular-income' && <IrregularIncomePage onNavigate={handleNavigate} />}
       {route === 'what-if' && <WhatIfPage />}
       {route === 'life-event' && <LifeEventPage />}
       {route === 'anomalies' && <AnomaliesPage onNavigate={(r) => handleNavigate(r)} />}
+      {route === 'scam-safety' && <ScamSafetyPage />}
       {route === 'data-confidence' && <DataConfidencePage onNavigate={(r) => handleNavigate(r)} />}
       {route === 'household' && <HouseholdPage />}
       {route === 'reports' && <ReportsPage />}

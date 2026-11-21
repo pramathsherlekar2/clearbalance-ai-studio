@@ -155,14 +155,14 @@ export function TransactionsPage({
             title="No matching transactions"
             description={
               transactions.length === 0
-                ? 'Import a bank statement or record your first transaction to begin automatic categorization.'
+                ? 'Record your first transaction or set up a monthly spending budget to begin tracking.'
                 : 'Try clearing your search or category filters.'
             }
             action={
               transactions.length === 0 ? (
                 <div className="flex items-center gap-2.5">
-                  <Button variant="primary" size="sm" onClick={() => onNavigate('statements')}>
-                    Import Statement
+                  <Button variant="primary" size="sm" onClick={() => onNavigate('budgets')}>
+                    Smart Budget Planner
                   </Button>
                   <Button variant="walnut" size="sm" onClick={() => setModalOpen(true)}>
                     Add Transaction
